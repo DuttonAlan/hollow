@@ -72,6 +72,14 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("uploader_id");
 
+                    b.Property<int?>("VoiceDurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("voice_duration_ms");
+
+                    b.Property<byte[]>("Waveform")
+                        .HasColumnType("bytea")
+                        .HasColumnName("waveform");
+
                     b.Property<int?>("Width")
                         .HasColumnType("integer")
                         .HasColumnName("width");
@@ -242,6 +250,44 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasDatabaseName("ix_event_responses_user_id");
 
                     b.ToTable("event_responses", (string)null);
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Gif", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("MessageId")
+                        .HasName("pk_gifs");
+
+                    b.ToTable("gifs", (string)null);
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Invite", b =>
@@ -768,6 +814,18 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Gif", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Message", "Message")
+                        .WithOne("Gif")
+                        .HasForeignKey("Hollow.Server.Infrastructure.Data.Entities.Gif", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_gifs_messages_message_id");
+
+                    b.Navigation("Message");
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Invite", b =>
                 {
                     b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "CreatedByUser")
@@ -958,6 +1016,8 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("Attachments");
 
                     b.Navigation("Event");
+
+                    b.Navigation("Gif");
 
                     b.Navigation("Poll");
 

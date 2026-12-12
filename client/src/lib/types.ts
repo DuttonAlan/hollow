@@ -36,6 +36,41 @@ export interface Attachment {
   /** In pixels, and only set for images that have a thumbnail. */
   width: number | null;
   height: number | null;
+  /** Only set for voice messages. */
+  voice: Voice | null;
+}
+
+/** A recorded voice message, which is always the only attachment of its message. */
+export interface Voice {
+  durationMs: number;
+  /** How loud each equal part of it is, one byte from 0 to 255 each, in Base64. */
+  waveform: string;
+}
+
+export interface VoiceAttachment extends Attachment {
+  voice: Voice;
+}
+
+export function isVoice(attachment: Attachment): attachment is VoiceAttachment {
+  return attachment.voice !== null;
+}
+
+/** A GIF from Klipy, loaded from Klipy's servers. A message with one has no text and no files. */
+export interface Gif {
+  slug: string;
+  /** Describes it; may be empty. */
+  title: string;
+  /** An MP4 video, or a WebP or GIF image. */
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** What the app needs to search Klipy itself, or null in `ready` while the server has GIFs turned off. */
+export interface GifSearch {
+  apiKey: string;
+  /** The same for the user every time, as Klipy wants. */
+  customerId: string;
 }
 
 /** An attachment that can be shown in place. */
@@ -71,6 +106,8 @@ export interface Message {
   poll: Poll | null;
   /** Set if the message plans an event; its content is the title. */
   event: PlannedEvent | null;
+  /** Set if the message is a GIF; it then has no text. */
+  gif: Gif | null;
   createdAt: string;
   /** Time of the latest edit, or null if it was never edited. */
   editedAt: string | null;
@@ -85,6 +122,8 @@ export interface Reply {
   /** Only the start of longer text. */
   content: string;
   attachmentCount: number;
+  isVoice: boolean;
+  isGif: boolean;
 }
 
 /** One user's emoji on a message. */
@@ -226,6 +265,8 @@ export interface ReadyData {
   events: Message[];
   /** Largest file the server accepts. */
   maxAttachmentBytes: number;
+  /** Null if the server has GIFs turned off. */
+  gifs: GifSearch | null;
 }
 
 /** A running call. A conversation has at most one. */

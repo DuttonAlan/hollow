@@ -4,7 +4,8 @@ using Hollow.Server.Infrastructure.Data.Entities;
 namespace Hollow.Server.Contracts;
 
 /// <summary>
-/// A message, which can ask a poll or plan an event: its content is then the question or the title.
+/// A message, which can ask a poll or plan an event: its content is then the question or the title. A message with a
+/// GIF has no text and no files.
 /// </summary>
 public sealed record SendMessageRequest(
     string? Content,
@@ -12,7 +13,13 @@ public sealed record SendMessageRequest(
     IReadOnlyList<Guid>? AttachmentIds = null,
     Guid? ReplyToId = null,
     CreatePollRequest? Poll = null,
-    EventTimeRequest? Event = null);
+    EventTimeRequest? Event = null,
+    SendGifRequest? Gif = null);
+
+/// <summary>
+/// A GIF as Klipy's search gave it: <see cref="Url"/> is one of its files on Klipy's servers.
+/// </summary>
+public sealed record SendGifRequest(string? Slug, string? Title, string? Url, int? Width, int? Height);
 
 public sealed record EditMessageRequest(string? Content);
 
@@ -27,6 +34,7 @@ public sealed record MessageDto(
     PinDto? Pin,
     PollDto? Poll,
     EventDto? Event,
+    GifDto? Gif,
     DateTimeOffset CreatedAt,
     DateTimeOffset? EditedAt = null,
     string? Nonce = null)
@@ -42,7 +50,8 @@ public sealed record MessageDto(
         m.Content,
         m.Attachments
             .OrderBy(a => a.Position)
-            .Select(a => new AttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Width, a.Height))
+            .AsQueryable()
+            .Select(AttachmentDto.Projection)
             .ToList(),
         m.ReplyTo == null
             ? null
@@ -50,7 +59,9 @@ public sealed record MessageDto(
                 m.ReplyTo.Id,
                 m.ReplyTo.AuthorId,
                 m.ReplyTo.Content.Substring(0, ReplyDto.MaxContentLength),
-                m.ReplyTo.Attachments.Count),
+                m.ReplyTo.Attachments.Count,
+                m.ReplyTo.Attachments.Any(a => a.VoiceDurationMs != null),
+                m.ReplyTo.Gif != null),
         m.Reactions
             .OrderBy(r => r.CreatedAt)
             .Select(r => new ReactionDto(r.UserId, r.Emoji))
@@ -74,10 +85,16 @@ public sealed record MessageDto(
                     .OrderBy(r => r.RespondedAt)
                     .Select(r => new EventResponseDto(r.UserId, r.Answer))
                     .ToList()),
+        m.Gif == null ? null : new GifDto(m.Gif.Slug, m.Gif.Title, m.Gif.Url, m.Gif.Width, m.Gif.Height),
         m.CreatedAt,
         m.EditedAt,
         null);
 }
+
+/// <summary>
+/// A GIF on Klipy's servers, which clients load from there. <see cref="Title"/> describes it and may be empty.
+/// </summary>
+public sealed record GifDto(string Slug, string Title, string Url, int Width, int Height);
 
 /// <summary>
 /// Where a page of messages starts: at most one of the message IDs is set, none for the newest messages.
@@ -93,9 +110,10 @@ public sealed record MessagePage(
     IReadOnlyList<MessageDto> Messages, IReadOnlyList<UserDto> Authors, bool HasMore, bool HasNewer);
 
 /// <summary>
-/// The message a reply answers, as far as the reply shows it: the start of its text and how many files it has.
+/// The message a reply answers, as far as the reply shows it: the start of its text, how many files it has and
+/// whether it is a voice message or a GIF.
 /// </summary>
-public sealed record ReplyDto(Guid Id, Guid AuthorId, string Content, int AttachmentCount)
+public sealed record ReplyDto(Guid Id, Guid AuthorId, string Content, int AttachmentCount, bool IsVoice, bool IsGif)
 {
     /// <summary>
     /// Longer text is cut off, as a quote shows only its start.

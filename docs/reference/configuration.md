@@ -63,6 +63,15 @@ webhook:
     - https://<server>/livekit/webhook
 ```
 
+### GIFs
+
+| Setting | Default | Description |
+|---|---|---|
+| `Gifs:KlipyApiKey` | Empty | App key from [Klipy's partner panel](https://partner.klipy.com). GIF search is off without one |
+| `Gifs:Enabled` | `true` | `false` turns GIF search and sending GIFs off, even with a key |
+
+The key reaches every signed-in user's app, which calls Klipy with it. Leave ads off for the key in Klipy's partner panel: the app doesn't show them. A new key is in testing mode, limited to 100 requests an hour for the whole server, until Klipy approves it for production.
+
 ### Gateway
 
 | Setting | Default | Description |

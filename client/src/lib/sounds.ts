@@ -121,7 +121,8 @@ export async function playUrl(url: string, volume: number): Promise<void> {
   await audio.play();
 }
 
-async function useSpeaker(audio: HTMLAudioElement) {
+/** Plays the audio on the speakers chosen for calls, where the webview can choose. */
+export async function useSpeaker(audio: HTMLAudioElement) {
   const speaker = canChooseSpeaker ? await findAudioDevice("audiooutput", settings.speaker) : undefined;
   if (speaker) await audio.setSinkId(speaker).catch(() => {});
 }

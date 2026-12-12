@@ -33,6 +33,11 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
     public const int OfflineDelaySeconds = 1;
 
     /// <summary>
+    /// The Klipy key tests run with, so GIFs are on.
+    /// </summary>
+    public const string KlipyApiKey = "test-klipy-key";
+
+    /// <summary>
     /// Stands in for LiveKit's API.
     /// </summary>
     public FakeLiveKit LiveKit { get; } = new();
@@ -74,6 +79,7 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("Gateway:OfflineDelaySeconds", $"{OfflineDelaySeconds}");
         builder.UseSetting("Attachments:Path", _storagePath);
         builder.UseSetting("Attachments:MaxFileBytes", $"{MaxFileBytes}");
+        builder.UseSetting("Gifs:KlipyApiKey", KlipyApiKey);
         builder.UseSetting("LiveKit:Url", FakeLiveKit.Url);
         builder.UseSetting("LiveKit:ApiKey", FakeLiveKit.ApiKey);
         builder.UseSetting("LiveKit:ApiSecret", FakeLiveKit.ApiSecret);

@@ -23,6 +23,16 @@ public sealed class AttachmentsController(AttachmentService attachments) : Contr
         return Created($"/attachments/{attachment.Id}", attachment);
     }
 
+    [HttpPost("voice")]
+    [TypeFilter<UploadSizeLimitFilter>]
+    public async Task<ActionResult<AttachmentDto>> UploadVoice(
+        IFormFile file, [FromForm] int durationMs, [FromForm] string? waveform, CancellationToken ct)
+    {
+        await using var content = file.OpenReadStream();
+        var attachment = await attachments.UploadVoiceAsync(User.GetUserId(), content, durationMs, waveform, ct);
+        return Created($"/attachments/{attachment.Id}", attachment);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<FileStreamResult> Get(Guid id, CancellationToken ct) =>
         Serve(await attachments.OpenAsync(id, User.GetUserId(), ct));

@@ -18,7 +18,7 @@ public sealed class GalleryService(HollowDbContext db)
     public const int MaxPageSize = 100;
 
     private static readonly Expression<Func<Attachment, GalleryImage>> Projection = a => new GalleryImage(
-        new AttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Width, a.Height),
+        new AttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Width, a.Height, null),
         a.Message!.Id,
         a.Message.AuthorId,
         a.Message.CreatedAt);

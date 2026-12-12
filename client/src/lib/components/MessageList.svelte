@@ -13,7 +13,7 @@
   import { profileCard } from "#lib/profileCard.svelte.ts";
   import { replies } from "#lib/replies.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
-  import { isImage, type Conversation, type ImageAttachment } from "#lib/types.ts";
+  import { isImage, isVoice, type Conversation, type ImageAttachment } from "#lib/types.ts";
   import AttachmentImage from "./AttachmentImage.svelte";
   import Avatar from "./Avatar.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
@@ -22,10 +22,12 @@
   import EventCard from "./EventCard.svelte";
   import EventDialog from "./EventDialog.svelte";
   import FileCard from "./FileCard.svelte";
+  import GifMessage from "./GifMessage.svelte";
   import Icon from "./Icon.svelte";
   import Lightbox from "./Lightbox.svelte";
   import MessageEditor from "./MessageEditor.svelte";
   import PollCard from "./PollCard.svelte";
+  import VoicePlayer from "./VoicePlayer.svelte";
   import Reactions from "./Reactions.svelte";
 
   let { conversation }: { conversation: Conversation } = $props();
@@ -195,13 +197,18 @@
     } else if (message.event) {
       plan.push({ label: "Change the time", icon: "calendar", action: () => openPlan(message, null), separated: true });
     }
+    // Voice messages and GIFs have no text to edit.
+    const editable = !message.gif && !message.attachments.some(isVoice);
     return [
       ...items,
       ...plan,
-      { label: message.poll ? "Edit question" : message.event ? "Edit title" : "Edit", icon: "edit", action: () => (editingId = message.id), separated: true },
+      ...(editable
+        ? [{ label: message.poll ? "Edit question" : message.event ? "Edit title" : "Edit", icon: "edit", action: () => (editingId = message.id), separated: true } satisfies MenuItem]
+        : []),
       {
         label: "Delete",
         icon: "trash",
+        separated: !editable,
         action: () => {
           deleting = message;
           confirmingDelete = true;
@@ -360,6 +367,8 @@
                 />
               {:else if message.event}
                 <EventCard {message} event={message.event} />
+              {:else if message.gif}
+                <div class="file"><GifMessage gif={message.gif} /></div>
               {/if}
               {#if message.attachments.some(isImage)}
                 <div class="images">
@@ -369,7 +378,9 @@
                 </div>
               {/if}
               {#each message.attachments.filter((a) => !isImage(a)) as file (file.id)}
-                <div class="file"><FileCard {file} /></div>
+                <div class="file">
+                  {#if isVoice(file)}<VoicePlayer {file} />{:else}<FileCard {file} />{/if}
+                </div>
               {/each}
               <Reactions {message} onadd={(anchor) => (reactingTo = { message, anchor })} />
               {#if isSettled(message)}

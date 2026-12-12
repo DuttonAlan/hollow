@@ -3,16 +3,18 @@ using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Data.Entities;
 using Hollow.Server.Infrastructure.Data.Queries;
 using Hollow.Server.Infrastructure.Gateway;
+using Hollow.Server.Infrastructure.Gifs;
 using Hollow.Server.Services.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hollow.Server.Services;
 
 /// <summary>
-/// Reading and sending messages, which can ask a poll or plan an event, and editing and deleting them for their author
-/// only. Messages in conversations the caller is not a member of count as not found, also for their author.
+/// Reading and sending messages, which can ask a poll, plan an event, be a voice message or a GIF, and editing and
+/// deleting them for their author only. Messages in conversations the caller is not a member of count as not found,
+/// also for their author.
 /// </summary>
-public sealed class MessageService(HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner)
+public sealed class MessageService(HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner, Klipy klipy)
 {
     public const int MaxContentLength = 4000;
 
@@ -22,6 +24,7 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
     public const int MaxTitleLength = 300;
     public const int MaxAttachments = 10;
     public const int MaxNonceLength = 64;
+    public const int MaxGifSide = 4096;
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 100;
 
@@ -115,7 +118,7 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
         var attachmentIds = (request.AttachmentIds ?? []).Distinct().ToList();
         var errors = new Dictionary<string, string[]>();
         var isTitle = request.Poll is not null || request.Event is not null;
-        if (ContentError(content, hasAttachments: attachmentIds.Count > 0, isTitle) is { } contentError)
+        if (ContentError(content, hasAttachments: attachmentIds.Count > 0 || request.Gif is not null, isTitle) is { } contentError)
         {
             errors["content"] = [contentError];
         }
@@ -127,6 +130,19 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
 
         var poll = request.Poll is { } pollRequest ? PollService.Create(pollRequest, errors) : null;
         var plannedEvent = request.Event is { } eventRequest ? EventService.Create(eventRequest, DateTimeOffset.UtcNow, errors) : null;
+        var gif = request.Gif is { } gifRequest ? CreateGif(gifRequest, errors) : null;
+        if (request.Gif is not null && (content.Length > 0 || attachmentIds.Count > 0 || isTitle))
+        {
+            errors["gif"] = ["A GIF is sent on its own, without text, files, a poll or an event."];
+        }
+
+        var voiceCount = attachmentIds.Count == 0
+            ? 0
+            : await db.Attachments.CountAsync(a => attachmentIds.Contains(a.Id) && a.VoiceDurationMs != null, ct);
+        if (voiceCount > 0 && (attachmentIds.Count > 1 || content.Length > 0 || isTitle))
+        {
+            errors["attachmentIds"] = ["A voice message is sent on its own, without text or other files."];
+        }
 
         if (attachmentIds.Count > MaxAttachments)
         {
@@ -157,6 +173,7 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
             ReplyToId = request.ReplyToId,
             Poll = poll,
             Event = plannedEvent,
+            Gif = gif,
         };
 
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
@@ -203,6 +220,11 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
         if (message.AuthorId != userId)
         {
             throw AuthorOnly();
+        }
+
+        if (message.Gif is not null || message.Attachments.Any(a => a.Voice is not null))
+        {
+            throw new ValidationException("content", "Voice messages and GIFs have no text to edit.");
         }
 
         var content = (request.Content ?? "").Trim();
@@ -276,6 +298,42 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
             CancellationToken.None);
         await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, message.ConversationId, memberIds);
         await cleaner.DeleteAsync(message.Attachments.Select(a => a.Id));
+    }
+
+    /// <summary>
+    /// The GIF of a new message, or null with what is wrong added to the errors. The GIF must be on Klipy's servers,
+    /// and GIFs must be on.
+    /// </summary>
+    private Gif? CreateGif(SendGifRequest request, Dictionary<string, string[]> errors)
+    {
+        var slug = (request.Slug ?? "").Trim();
+        var title = (request.Title ?? "").Trim();
+        var url = request.Url ?? "";
+        string? error = null;
+        if (!klipy.IsEnabled)
+        {
+            error = "GIFs are turned off on this server.";
+        }
+        else if (slug.Length is 0 or > Klipy.MaxSlugLength || title.Length > Klipy.MaxTitleLength)
+        {
+            error = "This GIF's name or title is too long.";
+        }
+        else if (!Klipy.IsMediaUrl(url))
+        {
+            error = "Only GIFs from Klipy can be sent.";
+        }
+        else if (request.Width is not (> 0 and <= MaxGifSide) || request.Height is not (> 0 and <= MaxGifSide))
+        {
+            error = $"Give the GIF's width and height, 1–{MaxGifSide} pixels.";
+        }
+
+        if (error is not null)
+        {
+            errors["gif"] = [error];
+            return null;
+        }
+
+        return new Gif { Slug = slug, Title = title, Url = url, Width = request.Width!.Value, Height = request.Height!.Value };
     }
 
     /// <summary>

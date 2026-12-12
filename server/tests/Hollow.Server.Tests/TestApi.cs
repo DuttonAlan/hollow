@@ -113,6 +113,33 @@ public static class TestApi
     public static Task<AttachmentDto> UploadAsync(this TestUser user, string fileName, byte[] content) =>
         ReadAsync<AttachmentDto>(user.TryUploadAsync(fileName, content));
 
+    public static async Task<HttpResponseMessage> TryUploadVoiceAsync(
+        this TestUser user, byte[] content, int durationMs, string? waveform)
+    {
+        using var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(content), "file", "recording" },
+            { new StringContent($"{durationMs}"), "durationMs" },
+        };
+        if (waveform is not null)
+        {
+            form.Add(new StringContent(waveform), "waveform");
+        }
+
+        return await user.Client.PostAsync(new Uri("/attachments/voice", UriKind.Relative), form);
+    }
+
+    public static Task<AttachmentDto> UploadVoiceAsync(this TestUser user, byte[] content, int durationMs, byte[] waveform) =>
+        ReadAsync<AttachmentDto>(user.TryUploadVoiceAsync(content, durationMs, Convert.ToBase64String(waveform)));
+
+    public static Task<HttpResponseMessage> TrySendGifAsync(
+        this TestUser user, Guid conversationId, SendGifRequest gif, string? content = null) =>
+        user.Client.PostAsJsonAsync(
+            $"/conversations/{conversationId}/messages", new SendMessageRequest(content, null, Gif: gif));
+
+    public static Task<MessageDto> SendGifAsync(this TestUser user, Guid conversationId, SendGifRequest gif) =>
+        ReadAsync<MessageDto>(user.TrySendGifAsync(conversationId, gif));
+
     public static async Task<List<ConversationDto>> ListAsync(this TestUser user) =>
         (await user.Client.GetFromJsonAsync<List<ConversationDto>>("/conversations", TestJson.Options))!;
 

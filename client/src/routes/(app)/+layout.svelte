@@ -10,6 +10,7 @@
   import { events } from "#lib/events.svelte.ts";
   import { find } from "#lib/find.svelte.ts";
   import { gallery } from "#lib/gallery.svelte.ts";
+  import { gifs } from "#lib/gifs.svelte.ts";
   import { clearImages } from "#lib/media.ts";
   import { uploads } from "#lib/uploads.svelte.ts";
   import { notifications } from "#lib/notifications.ts";
@@ -25,6 +26,7 @@
   import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
   import { isMuteShortcut } from "#lib/shortcuts.ts";
   import { voice } from "#lib/voice.svelte.ts";
+  import { voiceMessages } from "#lib/voiceMessages.svelte.ts";
 
   let { children } = $props();
 
@@ -49,6 +51,8 @@
       typing.reset();
       customEmoji.reset();
       soundboard.reset();
+      gifs.reset();
+      voiceMessages.reset();
       clearImages();
     };
   });

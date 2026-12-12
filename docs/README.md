@@ -30,6 +30,7 @@ Why Hollow works the way it does.
 - [Screen sharing](explanation/screen-sharing.md)
 - [Custom emoji and the soundboard](explanation/custom-emoji-and-soundboard.md)
 - [Polls and events](explanation/polls-and-events.md)
+- [Voice messages and GIFs](explanation/voice-messages-and-gifs.md)
 - [The desktop app](explanation/desktop-app.md): tray, start with the computer, unread badge, invite links, updates
 
 ## Adding a page
