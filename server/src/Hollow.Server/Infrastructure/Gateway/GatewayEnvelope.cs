@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Data.Entities;
 
 namespace Hollow.Server.Infrastructure.Gateway;
 
@@ -39,6 +40,12 @@ public static class GatewayEvents
     public const string ReactionRemoved = "reaction.removed";
     public const string MessagePinned = "message.pinned";
     public const string MessageUnpinned = "message.unpinned";
+    public const string PollVoted = "poll.voted";
+    public const string PollUnvoted = "poll.unvoted";
+    public const string PollClosed = "poll.closed";
+    public const string EventResponded = "event.responded";
+    public const string EventMoved = "event.moved";
+    public const string EventReminder = "event.reminder";
     public const string TypingStarted = "typing.started";
     public const string CallStarted = "call.started";
     public const string CallParticipantJoined = "call.participant_joined";
@@ -74,6 +81,7 @@ public sealed record ReadyData(
     IReadOnlyList<Guid> PinnedUserIds,
     IReadOnlyList<CustomEmojiDto> Emoji,
     IReadOnlyList<SoundDto> Sounds,
+    IReadOnlyList<MessageDto> Events,
     long MaxAttachmentBytes);
 
 public sealed record MemberAddedData(Guid ConversationId, UserDto Member);
@@ -88,6 +96,22 @@ public sealed record ReactionData(Guid ConversationId, Guid MessageId, Guid User
 /// A message was pinned (with <see cref="Pin"/>) or unpinned (without).
 /// </summary>
 public sealed record MessagePinData(Guid ConversationId, Guid MessageId, PinDto? Pin);
+
+public sealed record PollVoteData(Guid ConversationId, Guid MessageId, Guid OptionId, Guid UserId);
+
+public sealed record PollClosedData(Guid ConversationId, Guid MessageId, DateTimeOffset ClosedAt);
+
+/// <summary>
+/// A member answered an event, changed their answer or (with no <see cref="Answer"/>) took it back.
+/// </summary>
+public sealed record EventRespondedData(Guid ConversationId, Guid MessageId, Guid UserId, EventAnswer? Answer);
+
+public sealed record EventMovedData(Guid ConversationId, Guid MessageId, DateTimeOffset StartsAt, DateTimeOffset? EndsAt);
+
+/// <summary>
+/// An event starts soon. <see cref="Title"/> is the text of its message.
+/// </summary>
+public sealed record EventReminderData(Guid ConversationId, Guid MessageId, string Title, DateTimeOffset StartsAt);
 
 public sealed record TypingStartData(Guid ConversationId);
 

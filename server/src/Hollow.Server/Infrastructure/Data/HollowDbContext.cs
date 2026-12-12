@@ -16,6 +16,11 @@ public class HollowDbContext(DbContextOptions<HollowDbContext> options) : DbCont
     public DbSet<PinnedUser> PinnedUsers => Set<PinnedUser>();
     public DbSet<CustomEmoji> CustomEmoji => Set<CustomEmoji>();
     public DbSet<Sound> Sounds => Set<Sound>();
+    public DbSet<Poll> Polls => Set<Poll>();
+    public DbSet<PollOption> PollOptions => Set<PollOption>();
+    public DbSet<PollVote> PollVotes => Set<PollVote>();
+    public DbSet<PlannedEvent> Events => Set<PlannedEvent>();
+    public DbSet<EventResponse> EventResponses => Set<EventResponse>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

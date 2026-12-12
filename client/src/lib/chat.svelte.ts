@@ -3,16 +3,22 @@
 import { SvelteSet } from "svelte/reactivity";
 import { errorMessage } from "#lib/api.ts";
 import { gateway } from "#lib/gateway.svelte.ts";
+import { setAnswer, setVote, hasVoted } from "#lib/planning.ts";
 import { session } from "#lib/session.svelte.ts";
 import type {
   Attachment,
   Conversation,
+  EventAnswer,
+  EventMovedData,
+  EventRespondedData,
   MemberAddedData,
   MemberRemovedData,
   Message,
   MessageDeletedData,
   MessagePage,
   MessagePinData,
+  PollClosedData,
+  PollVoteData,
   ReactionData,
   ReadyData,
   Reply,
@@ -87,6 +93,11 @@ class Chat {
     gateway.on<MessagePinData>("message.pinned", (data) => this.applyPin(data));
     gateway.on<MessagePinData>("message.unpinned", (data) => this.applyPin(data));
     gateway.on<User>("user.updated", (user) => this.#onUserUpdated(user));
+    gateway.on<PollVoteData>("poll.voted", (data) => this.#applyVote(data, true));
+    gateway.on<PollVoteData>("poll.unvoted", (data) => this.#applyVote(data, false));
+    gateway.on<PollClosedData>("poll.closed", (data) => this.#onPollClosed(data));
+    gateway.on<EventRespondedData>("event.responded", (data) => this.applyAnswer(data));
+    gateway.on<EventMovedData>("event.moved", (data) => this.applyMove(data));
   }
 
   get(id: string): Conversation | undefined {
@@ -261,6 +272,73 @@ class Chat {
     }
   }
 
+  /**
+   * Sends a message that asks a poll or plans an event, and waits for the server: unlike text, it isn't shown before
+   * it is saved. The text is the question or the title. Throws if the server refuses it.
+   */
+  async sendPlan(
+    conversationId: string,
+    content: string,
+    plan: { poll: { options: string[] } } | { event: { startsAt: string; endsAt: string | null } },
+    replyTo: Message | null = null,
+  ) {
+    const thread = this.threads[conversationId];
+    if (thread?.hasNewer) void this.loadLatest(conversationId);
+    const message = await session.api<Message>(`/conversations/${conversationId}/messages`, {
+      method: "POST",
+      body: { content, nonce: crypto.randomUUID(), replyToId: replyTo?.id, ...plan },
+    });
+    this.#receive(message);
+  }
+
+  /** Votes for the option, or takes the vote back if the user voted for it: here at once and then on the server. */
+  async toggleVote(message: Message, optionId: string) {
+    const userId = session.user?.id;
+    if (!userId || !message.poll || message.poll.closedAt) return;
+    const vote = !hasVoted(message.poll, optionId);
+    const data = { conversationId: message.conversationId, messageId: message.id, optionId, userId };
+    this.#applyVote(data, vote);
+    try {
+      await session.api(`/messages/${message.id}/poll/options/${optionId}/vote`, { method: vote ? "PUT" : "DELETE" });
+    } catch (e) {
+      console.warn("[chat] could not change the vote", e);
+      this.#applyVote(data, !vote);
+    }
+  }
+
+  /** Author only. */
+  async closePoll(message: Message) {
+    await session.api(`/messages/${message.id}/poll/close`, { method: "POST" });
+    this.#onPollClosed({
+      conversationId: message.conversationId,
+      messageId: message.id,
+      closedAt: new Date().toISOString(),
+    });
+  }
+
+  /** Author only. */
+  async moveEvent(message: Message, startsAt: string, endsAt: string | null) {
+    await session.api(`/messages/${message.id}/event`, { method: "PATCH", body: { startsAt, endsAt } });
+    this.applyMove({ conversationId: message.conversationId, messageId: message.id, startsAt, endsAt });
+  }
+
+  /** Sets the user's answer to the event on the server. The copies change through `applyAnswer`. */
+  async respond(message: Message, answer: EventAnswer | null) {
+    await session.api(`/messages/${message.id}/event/response`, answer ? { method: "PUT", body: { answer } } : { method: "DELETE" });
+  }
+
+  applyAnswer({ conversationId, messageId, userId, answer }: EventRespondedData) {
+    for (const message of this.#copies(conversationId, messageId)) {
+      if (message.event) setAnswer(message.event, userId, answer);
+    }
+  }
+
+  applyMove({ conversationId, messageId, startsAt, endsAt }: EventMovedData) {
+    for (const message of this.#copies(conversationId, messageId)) {
+      if (message.event) Object.assign(message.event, { startsAt, endsAt });
+    }
+  }
+
   /** Whether the message was deleted while connected. Reactive. */
   isDeleted(messageId: string): boolean {
     return this.#deleted.has(messageId);
@@ -400,13 +478,16 @@ class Chat {
 
   /** Puts the pin on the copies of the message, or takes it off. */
   applyPin({ conversationId, messageId, pin }: MessagePinData) {
+    for (const message of this.#copies(conversationId, messageId)) message.pin = pin;
+  }
+
+  /** The conversation's last message and the one in the thread, where they are this message. */
+  #copies(conversationId: string, messageId: string): Message[] {
     const copies = [
       this.get(conversationId)?.lastMessage,
       this.threads[conversationId]?.messages.find((m) => m.id === messageId),
     ];
-    for (const message of copies) {
-      if (message?.id === messageId) message.pin = pin;
-    }
+    return copies.filter((m): m is Message => m?.id === messageId);
   }
 
   /** The attachments are uploaded already. */
@@ -426,6 +507,8 @@ class Chat {
       replyTo: replyTo && quote(replyTo),
       reactions: [],
       pin: null,
+      poll: null,
+      event: null,
       createdAt: new Date().toISOString(),
       editedAt: null,
       nonce,
@@ -603,6 +686,19 @@ class Chat {
     const i = message.reactions.findIndex((r) => r.userId === userId && r.emoji === emoji);
     if (added && i < 0) message.reactions.push({ userId, emoji });
     else if (!added && i >= 0) message.reactions.splice(i, 1);
+  }
+
+  #applyVote({ conversationId, messageId, optionId, userId }: PollVoteData, voted: boolean) {
+    for (const message of this.#copies(conversationId, messageId)) {
+      if (message.poll) setVote(message.poll, optionId, userId, voted);
+    }
+  }
+
+  #onPollClosed({ conversationId, messageId, closedAt }: PollClosedData) {
+    for (const message of this.#copies(conversationId, messageId)) {
+      // The user's own client sets its time before the server's arrives. They differ by moments, so either stays.
+      if (message.poll && !message.poll.closedAt) message.poll.closedAt = closedAt;
+    }
   }
 
   #receive(message: Message) {

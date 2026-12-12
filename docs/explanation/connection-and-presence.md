@@ -32,7 +32,7 @@ The availability and the custom status belong to the user, not to a device, so t
 
 ## When notifications appear
 
-The client shows them, not the server, so they need Hollow to be running. They appear while its window isn't focused, for messages from others and for calls that ring. After a lost connection, each conversation with missed messages gets one notification with the latest message.
+The client shows them, not the server, so they need Hollow to be running. They appear while its window isn't focused, for messages from others and for calls that ring. [Event reminders](polls-and-events.md#the-server-sends-the-reminder) appear even while it is focused. After a lost connection, each conversation with missed messages gets one notification with the latest message.
 
 Closing the window doesn't stop Hollow: it keeps running in the menu bar or notification area, so notifications still come. See [the desktop app](desktop-app.md).
 

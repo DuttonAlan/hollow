@@ -1,5 +1,6 @@
 // Desktop notifications for messages and calls while Hollow isn't focused, and the sound for new messages, unless the
 // user wants to be left alone (Do not disturb). Muted conversations stay silent unless a message mentions the user.
+// Reminders of events show even while Hollow is focused, and in muted conversations if the user accepted the event.
 // Clicking a notification opens its conversation.
 import { goto } from "$app/navigation";
 import { isTauri } from "@tauri-apps/api/core";
@@ -8,12 +9,15 @@ import { onAction, sendNotification } from "@tauri-apps/plugin-notification";
 // Imported before subscribing to the gateway, so names are up to date when an event gets here.
 import { chat } from "#lib/chat.svelte.ts";
 import { gateway } from "#lib/gateway.svelte.ts";
+import { formatTime } from "#lib/format.ts";
 import { mentions } from "#lib/mentions.ts";
-import { messagePreview } from "#lib/preview.ts";
+import { myAnswer } from "#lib/planning.ts";
+import { events } from "#lib/events.svelte.ts";
+import { messagePreview, plainText } from "#lib/preview.ts";
 import { session } from "#lib/session.svelte.ts";
 import { settings } from "#lib/settings.svelte.ts";
 import { playMessageSound } from "#lib/sounds.ts";
-import type { Conversation, Message, ReadyData } from "#lib/types.ts";
+import type { Conversation, EventReminderData, Message, ReadyData } from "#lib/types.ts";
 
 const MAX_TEXT_LENGTH = 200;
 
@@ -24,6 +28,7 @@ class Notifications {
   constructor() {
     gateway.on<ReadyData>("ready", ({ conversations }) => this.#onReady(conversations));
     gateway.on<Message>("message.created", (message) => this.#onMessage(message));
+    gateway.on<EventReminderData>("event.reminder", (data) => this.#onReminder(data));
 
     if (!isTauri()) return;
     onAction(({ notification }) => {
@@ -82,15 +87,27 @@ class Notifications {
     const author = chat.users[message.authorId]?.displayName ?? "Someone";
     if (!settings.notificationText) {
       const text = mentioned ? `${author} mentioned you` : `New message${conversation.kind === "group" ? ` from ${author}` : ""}`;
-      this.#show(conversation, text, mentioned);
+      this.#show(conversation, text, { mentioned });
       return;
     }
     const text = messagePreview(message);
-    this.#show(conversation, conversation.kind === "group" ? `${author}: ${text}` : text, mentioned);
+    this.#show(conversation, conversation.kind === "group" ? `${author}: ${text}` : text, { mentioned });
   }
 
-  #show(conversation: Conversation, text: string, mentioned = false) {
-    if (!isTauri() || !settings.notifications || (conversation.isMuted && !mentioned) || document.hasFocus()) return;
+  /** The server only reminds members who haven't declined. */
+  #onReminder({ conversationId, messageId, title, startsAt }: EventReminderData) {
+    const conversation = chat.get(conversationId);
+    if (!conversation || session.user?.availability === "doNotDisturb") return;
+    const event = events.find(messageId)?.event;
+    if (conversation.isMuted && !(event && myAnswer(event) === "accepted")) return;
+    if (settings.messageSound) playMessageSound();
+    const text = settings.notificationText ? `${plainText(title)} starts at ${formatTime(startsAt)}` : `An event starts at ${formatTime(startsAt)}`;
+    this.#show(conversation, text, { force: true });
+  }
+
+  #show(conversation: Conversation, text: string, { mentioned = false, force = false } = {}) {
+    if (!isTauri() || !settings.notifications) return;
+    if (!force && ((conversation.isMuted && !mentioned) || document.hasFocus())) return;
     if (session.user?.availability === "doNotDisturb") return;
     const characters = [...text];
     sendNotification({

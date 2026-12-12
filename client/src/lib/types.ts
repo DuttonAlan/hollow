@@ -67,6 +67,10 @@ export interface Message {
   reactions: Reaction[];
   /** Set while the message is pinned to its conversation. */
   pin: Pin | null;
+  /** Set if the message asks a poll; its content is the question. */
+  poll: Poll | null;
+  /** Set if the message plans an event; its content is the title. */
+  event: PlannedEvent | null;
   createdAt: string;
   /** Time of the latest edit, or null if it was never edited. */
   editedAt: string | null;
@@ -93,6 +97,36 @@ export interface Reaction {
 export interface Pin {
   userId: string;
   pinnedAt: string;
+}
+
+/** Members vote for any number of options, and everyone sees who voted for what. */
+export interface Poll {
+  options: PollOption[];
+  /** When the author closed it, after which nobody can vote. Null while it's open. */
+  closedAt: string | null;
+}
+
+export interface PollOption {
+  id: string;
+  text: string;
+  /** In the order they voted. */
+  voterIds: string[];
+}
+
+/** When an event takes place, and who accepted or declined it. */
+export interface PlannedEvent {
+  startsAt: string;
+  /** Null if it has no set end. */
+  endsAt: string | null;
+  /** In the order they answered. Members who haven't answered aren't here. */
+  responses: EventResponse[];
+}
+
+export type EventAnswer = "accepted" | "declined";
+
+export interface EventResponse {
+  userId: string;
+  answer: EventAnswer;
 }
 
 export interface Conversation {
@@ -188,6 +222,8 @@ export interface ReadyData {
   emoji: CustomEmoji[];
   /** The soundboard, oldest first. */
   sounds: Sound[];
+  /** Messages with events in these conversations that aren't over, soonest first, also ones the user declined. */
+  events: Message[];
   /** Largest file the server accepts. */
   maxAttachmentBytes: number;
 }
@@ -259,6 +295,42 @@ export interface MessagePinData {
   conversationId: string;
   messageId: string;
   pin: Pin | null;
+}
+
+export interface PollVoteData {
+  conversationId: string;
+  messageId: string;
+  optionId: string;
+  userId: string;
+}
+
+export interface PollClosedData {
+  conversationId: string;
+  messageId: string;
+  closedAt: string;
+}
+
+/** A member answered an event, changed their answer, or took it back (`answer` null). */
+export interface EventRespondedData {
+  conversationId: string;
+  messageId: string;
+  userId: string;
+  answer: EventAnswer | null;
+}
+
+export interface EventMovedData {
+  conversationId: string;
+  messageId: string;
+  startsAt: string;
+  endsAt: string | null;
+}
+
+/** An event starts soon. `title` is its message's text. */
+export interface EventReminderData {
+  conversationId: string;
+  messageId: string;
+  title: string;
+  startsAt: string;
 }
 
 export interface TypingData {

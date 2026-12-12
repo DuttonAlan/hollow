@@ -23,11 +23,14 @@ public static class ServiceSetup
         services.AddScoped<CallService>();
         services.AddScoped<CustomEmojiService>();
         services.AddScoped<SoundService>();
+        services.AddScoped<PollService>();
+        services.AddScoped<EventService>();
 
         services.AddHostedService<BootstrapInvite>();
         services.AddHostedService<UnsentAttachmentsJob>();
         services.AddHostedService<CallSyncJob>();
         services.AddHostedService<StatusExpiryJob>();
+        services.AddHostedService<EventReminderJob>();
         return services;
     }
 }

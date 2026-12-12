@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Data.Entities;
 
 namespace Hollow.Server.Tests;
 
@@ -31,6 +32,47 @@ public static class TestApi
 
     public static Task<HttpResponseMessage> UnreactAsync(this TestUser user, Guid messageId, string emoji) =>
         user.Client.DeleteAsync(new Uri($"/messages/{messageId}/reactions/{Uri.EscapeDataString(emoji)}", UriKind.Relative));
+
+    public static Task<HttpResponseMessage> TrySendPollAsync(
+        this TestUser user, Guid conversationId, string question, params string[] options) =>
+        user.Client.PostAsJsonAsync(
+            $"/conversations/{conversationId}/messages",
+            new SendMessageRequest(question, null, Poll: new CreatePollRequest(options)));
+
+    public static Task<MessageDto> SendPollAsync(this TestUser user, Guid conversationId, string question, params string[] options) =>
+        ReadAsync<MessageDto>(user.TrySendPollAsync(conversationId, question, options));
+
+    public static Task<HttpResponseMessage> VoteAsync(this TestUser user, MessageDto poll, int option) =>
+        user.Client.PutAsync(new Uri($"/messages/{poll.Id}/poll/options/{poll.Poll!.Options[option].Id}/vote", UriKind.Relative), null);
+
+    public static Task<HttpResponseMessage> UnvoteAsync(this TestUser user, MessageDto poll, int option) =>
+        user.Client.DeleteAsync(new Uri($"/messages/{poll.Id}/poll/options/{poll.Poll!.Options[option].Id}/vote", UriKind.Relative));
+
+    public static Task<HttpResponseMessage> ClosePollAsync(this TestUser user, Guid messageId) =>
+        user.Client.PostAsync(new Uri($"/messages/{messageId}/poll/close", UriKind.Relative), null);
+
+    public static Task<HttpResponseMessage> TrySendEventAsync(
+        this TestUser user, Guid conversationId, string title, DateTimeOffset? startsAt, DateTimeOffset? endsAt = null) =>
+        user.Client.PostAsJsonAsync(
+            $"/conversations/{conversationId}/messages",
+            new SendMessageRequest(title, null, Event: new EventTimeRequest(startsAt, endsAt)));
+
+    public static Task<MessageDto> SendEventAsync(
+        this TestUser user, Guid conversationId, string title, DateTimeOffset startsAt, DateTimeOffset? endsAt = null) =>
+        ReadAsync<MessageDto>(user.TrySendEventAsync(conversationId, title, startsAt, endsAt));
+
+    public static Task<HttpResponseMessage> RespondAsync(this TestUser user, Guid messageId, EventAnswer answer) =>
+        user.Client.PutAsJsonAsync($"/messages/{messageId}/event/response", new RespondRequest(answer));
+
+    public static Task<HttpResponseMessage> TakeBackResponseAsync(this TestUser user, Guid messageId) =>
+        user.Client.DeleteAsync(new Uri($"/messages/{messageId}/event/response", UriKind.Relative));
+
+    public static Task<HttpResponseMessage> MoveEventAsync(
+        this TestUser user, Guid messageId, DateTimeOffset startsAt, DateTimeOffset? endsAt = null) =>
+        user.Client.PatchAsJsonAsync($"/messages/{messageId}/event", new EventTimeRequest(startsAt, endsAt));
+
+    public static Task<List<MessageDto>> UpcomingEventsAsync(this TestUser user) =>
+        ReadAsync<List<MessageDto>>(user.Client.GetAsync(new Uri("/events", UriKind.Relative)));
 
     public static Task<HttpResponseMessage> PinAsync(this TestUser user, Guid messageId) =>
         user.Client.PutAsync(new Uri($"/messages/{messageId}/pin", UriKind.Relative), null);

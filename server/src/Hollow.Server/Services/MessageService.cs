@@ -9,12 +9,17 @@ using Microsoft.EntityFrameworkCore;
 namespace Hollow.Server.Services;
 
 /// <summary>
-/// Reading and sending messages, and editing and deleting them for their author only. Messages in conversations the
-/// caller is not a member of count as not found, also for their author.
+/// Reading and sending messages, which can ask a poll or plan an event, and editing and deleting them for their author
+/// only. Messages in conversations the caller is not a member of count as not found, also for their author.
 /// </summary>
 public sealed class MessageService(HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner)
 {
     public const int MaxContentLength = 4000;
+
+    /// <summary>
+    /// For the text of a message with a poll or an event, which is the question or the title.
+    /// </summary>
+    public const int MaxTitleLength = 300;
     public const int MaxAttachments = 10;
     public const int MaxNonceLength = 64;
     public const int DefaultPageSize = 50;
@@ -109,10 +114,19 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
         var content = (request.Content ?? "").Trim();
         var attachmentIds = (request.AttachmentIds ?? []).Distinct().ToList();
         var errors = new Dictionary<string, string[]>();
-        if (ContentError(content, hasAttachments: attachmentIds.Count > 0) is { } contentError)
+        var isTitle = request.Poll is not null || request.Event is not null;
+        if (ContentError(content, hasAttachments: attachmentIds.Count > 0, isTitle) is { } contentError)
         {
             errors["content"] = [contentError];
         }
+
+        if (request.Poll is not null && request.Event is not null)
+        {
+            errors["event"] = ["A message can have a poll or an event, not both."];
+        }
+
+        var poll = request.Poll is { } pollRequest ? PollService.Create(pollRequest, errors) : null;
+        var plannedEvent = request.Event is { } eventRequest ? EventService.Create(eventRequest, DateTimeOffset.UtcNow, errors) : null;
 
         if (attachmentIds.Count > MaxAttachments)
         {
@@ -137,7 +151,12 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
 
         var message = new Message
         {
-            ConversationId = conversationId, AuthorId = userId, Content = content, ReplyToId = request.ReplyToId,
+            ConversationId = conversationId,
+            AuthorId = userId,
+            Content = content,
+            ReplyToId = request.ReplyToId,
+            Poll = poll,
+            Event = plannedEvent,
         };
 
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
@@ -187,7 +206,8 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
         }
 
         var content = (request.Content ?? "").Trim();
-        if (ContentError(content, hasAttachments: message.Attachments.Count > 0) is { } error)
+        var isTitle = message.Poll is not null || message.Event is not null;
+        if (ContentError(content, hasAttachments: message.Attachments.Count > 0, isTitle) is { } error)
         {
             throw new ValidationException("content", error);
         }
@@ -259,10 +279,15 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
     }
 
     /// <summary>
-    /// Text is optional on messages that have attachments.
+    /// Text is optional on messages that have attachments, unless it is the question of a poll or the title of an event.
     /// </summary>
-    private static string? ContentError(string content, bool hasAttachments)
+    private static string? ContentError(string content, bool hasAttachments, bool isTitle)
     {
+        if (isTitle)
+        {
+            return content.Length is 0 or > MaxTitleLength ? $"Use 1–{MaxTitleLength} characters." : null;
+        }
+
         if (hasAttachments)
         {
             return content.Length > MaxContentLength ? $"Use at most {MaxContentLength} characters." : null;

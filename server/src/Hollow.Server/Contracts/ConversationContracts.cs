@@ -73,6 +73,24 @@ public sealed record ConversationDto(
                     .Select(r => new ReactionDto(r.UserId, r.Emoji))
                     .ToList(),
                 m.PinnedAt == null ? null : new PinDto(m.PinnedById!.Value, m.PinnedAt.Value),
+                m.Poll == null
+                    ? null
+                    : new PollDto(
+                        m.Poll.Options
+                            .OrderBy(o => o.Position)
+                            .Select(o => new PollOptionDto(
+                                o.Id, o.Text, o.Votes.OrderBy(v => v.CreatedAt).Select(v => v.UserId).ToList()))
+                            .ToList(),
+                        m.Poll.ClosedAt),
+                m.Event == null
+                    ? null
+                    : new EventDto(
+                        m.Event.StartsAt,
+                        m.Event.EndsAt,
+                        m.Event.Responses
+                            .OrderBy(r => r.RespondedAt)
+                            .Select(r => new EventResponseDto(r.UserId, r.Answer))
+                            .ToList()),
                 m.CreatedAt,
                 m.EditedAt,
                 null))

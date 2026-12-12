@@ -82,6 +82,7 @@ public sealed partial class GatewayHandler(
             await db.PinnedUserIdsAsync(userId, ct),
             await db.CustomEmoji.AsNoTracking().OrderBy(e => e.Name).Select(CustomEmojiDto.Projection).ToListAsync(ct),
             await db.Sounds.AsNoTracking().OrderBy(s => s.Id).Select(SoundDto.Projection).ToListAsync(ct),
+            await db.UpcomingEventsAsync(userId, DateTimeOffset.UtcNow, ct),
             attachmentOptions.Value.MaxFileBytes);
     }
 

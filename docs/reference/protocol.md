@@ -116,7 +116,7 @@ A conversation:
   "ownerId": "0193…",
   "avatarId": null,
   "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice", … }],
-  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "createdAt": "…", "editedAt": null, "nonce": null },
+  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
   "unreadCount": 2,
   "isMuted": false,
@@ -136,13 +136,14 @@ A conversation:
 - `replyTo` on a message is the message it answers, as `{ id, authorId, content, attachmentCount }`, where `content` is only its first 200 characters. It is null if the message answers none, or if the answered message was deleted.
 - `reactions` on a message are `{ userId, emoji }` pairs, in the order they were added. Clients group them by emoji.
 - `pin` on a message is `{ userId, pinnedAt }` while it is [pinned](#pinned-messages-and-search) to its conversation: who pinned it and when. Otherwise null.
+- `poll` and `event` are set on a message that asks a [poll or plans an event](#polls-and-events), otherwise null. A message has at most one of them.
 
 | Request | Body | Response |
 |---|---|---|
 | `GET /conversations` | | 200 the caller's conversations, most recently active first |
 | `POST /conversations/direct` | `{ userId }` | 201 new conversation · 200 the existing one with that user · 400 own ID · 404 unknown user |
 | `GET /conversations/{id}/messages?before=&after=&around=&limit=` | | 200 `{ messages, authors, hasMore, hasNewer }` · 400 more than one of `before`, `after` and `around` |
-| `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds, replyToId }` | 201 the message |
+| `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds, replyToId, poll, event }` | 201 the message |
 | `POST /conversations/{id}/read` | `{ messageId }` | 204 |
 | `POST /conversations/read` | | 204, marks all of the caller's conversations as read |
 | `POST /conversations/{id}/mute` | `{ muted }` | 204 |
@@ -156,10 +157,45 @@ A conversation:
 - **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages, oldest first: the newest ones, or the ones older than the message ID `before`, or the ones newer than `after`, or half of them older than `around` and the rest from `around` on, which opens a conversation at a message. The IDs needn't belong to existing messages: as [time-ordered IDs](../explanation/time-ordered-ids.md), they stand for a moment. `hasMore` says whether there are older messages than the page, `hasNewer` whether there are newer ones. To load further back, pass the first message's ID as `before` while `hasMore` is true; to load forward, pass the last one's as `after` while `hasNewer` is true. `authors` are the users who wrote the messages on the page, wrote the messages they answer or pinned them, including ones who are no longer members.
 - **Sending**: `content` is trimmed and must be 1–4000 characters, or 0–4000 if there are attachments. `attachmentIds` (optional) are up to 10 files the caller uploaded and hasn't sent yet; otherwise the answer is 400 and nothing is sent. `replyToId` (optional) is a message in the same conversation that this one answers; any other ID is answered with 400. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
 - **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. `POST /conversations/read` moves it to the newest message in every conversation of the caller. Sending a message moves the sender's position to that message.
-- **Editing** follows the same rules for `content` as sending. Saving unchanged content doesn't count as an edit. Attachments can't be changed.
-- **Deleting** removes the message, its files and its reactions for everyone and can't be undone. Replies to it stay, with `replyTo` null.
+- **Editing** follows the same rules for `content` as sending, also for the question of a poll and the title of an event. Saving unchanged content doesn't count as an edit. Attachments can't be changed.
+- **Deleting** removes the message, its files, its reactions and its poll or event for everyone and can't be undone. Replies to it stay, with `replyTo` null.
 - **Reactions**: any member can react to any message in the conversation. `{emoji}` is one URL-encoded emoji, such as `%F0%9F%91%8D` for 👍: a single character as people see it (sequences such as flags, families, keycaps and skin tones count as one), at most 32 UTF-16 code units. It can also be a [custom emoji](#custom-emoji) as `:name:`, which must exist when it is added. A user can add several different emoji to a message, each once, and a message can have at most 20 different emoji. Adding one that is there already or removing one that isn't changes nothing and answers 204 without an event.
 - Content is markdown, rendered by the client. A **mention** is `@` and a username, such as `@alice`, at the start of the text or after a character that isn't a letter, digit, `.`, `_`, `-` or `@`. Usernames never change, so the text stays valid; clients show known users by their display name. The server treats mentions as plain text. So are [custom emoji](#custom-emoji), written as `:name:`.
+
+### Polls and events
+
+A message can ask a poll or plan an event, so a group can agree on when to meet. Its `content` is then the question or the title: trimmed, 1–300 characters, and edited like any message text. Both are sent with `POST /conversations/{id}/messages`, with either `poll` or `event` in the body (400 for both).
+
+```json
+{
+  "poll": {
+    "options": [{ "id": "0193…", "text": "Friday 8pm", "voterIds": ["0193…"] }, { "id": "0193…", "text": "Saturday 3pm", "voterIds": [] }],
+    "closedAt": null
+  },
+  "event": {
+    "startsAt": "2026-12-18T19:00:00+00:00",
+    "endsAt": null,
+    "responses": [{ "userId": "0193…", "answer": "accepted" }]
+  }
+}
+```
+
+| Request | Body | Response |
+|---|---|---|
+| `PUT /messages/{id}/poll/options/{optionId}/vote` | | 204 · 403 the poll is closed · 404 not an option of this poll |
+| `DELETE /messages/{id}/poll/options/{optionId}/vote` | | 204, takes back the caller's own · 403 the poll is closed |
+| `POST /messages/{id}/poll/close` | | 204 · 403 not the author |
+| `PUT /messages/{id}/event/response` | `{ answer }` | 204 |
+| `DELETE /messages/{id}/event/response` | | 204, takes back the caller's answer |
+| `PATCH /messages/{id}/event` | `{ startsAt, endsAt }` | 204 · 400 invalid time · 403 not the author |
+| `GET /events` | | 200 messages with events in the caller's conversations that aren't over, soonest first |
+
+- **Polls** are sent with `poll: { options }`: 2–10 options of 1–100 characters each, trimmed, none twice in any case. They keep their order and can't be changed later. Any member can vote for any number of options and see who voted for what; `voterIds` are in the order they voted. Voting twice for the same option or taking back a vote that isn't there changes nothing and answers 204 without an event. The author can close the poll, which sets `closedAt`; after that nobody can vote or take back a vote. Closing a closed poll answers 204 without an event.
+- **Events** are sent with `event: { startsAt, endsAt }`. `startsAt` must be in the future and within two years; `endsAt` is optional and, if given, after `startsAt` and at most 7 days later. Both are kept in whole seconds and returned in UTC. Validation errors are under `event.startsAt` and `event.endsAt` when sending, `startsAt` and `endsAt` when moving.
+- **Answers**: any member can answer `accepted` or `declined`, change the answer or take it back. Members who haven't answered have no entry in `responses`, which are in the order of the latest answers. Setting the same answer again or taking back an answer that isn't there changes nothing and answers 204 without an event.
+- **Moving**: the author can change `startsAt` and `endsAt` with the same rules as when sending; leaving out `endsAt` removes the end. Saving the same time changes nothing.
+- **Reminders**: 15 minutes before an event starts, the server sends [`event.reminder`](#eventreminder) to the members who haven't declined it. Events planned or moved to less than 15 minutes ahead get none, a moved event gets one before its new start, and an event that already started when the server comes to it (for example after a restart) gets none either.
+- **Upcoming**: an event is over at `endsAt`, or an hour after `startsAt` if it has no end. `GET /events` and the `events` of [`ready`](#ready) hold the messages whose events aren't over, also ones the caller declined.
 
 ### Pinned messages and search
 
@@ -346,13 +382,13 @@ Sent once, right after the connection opens.
 
 #### `ready`
 
-Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated), everyone on the server, the users they [pinned](#accounts), the server's [custom emoji](#custom-emoji) and [sounds](#soundboard), and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls, online users, users, pins, emoji and sounds with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
+Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated), everyone on the server, the users they [pinned](#accounts), the server's [custom emoji](#custom-emoji) and [sounds](#soundboard), the [upcoming events](#polls-and-events) in their conversations, and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls, online users, users, pins, emoji, sounds and upcoming events with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
-{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", …, "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob", … }], "pinnedUserIds": ["0193…"], "emoji": [ … ], "sounds": [ … ], "maxAttachmentBytes": 26214400 } }
+{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", …, "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob", … }], "pinnedUserIds": ["0193…"], "emoji": [ … ], "sounds": [ … ], "events": [ … ], "maxAttachmentBytes": 26214400 } }
 ```
 
-`onlineUserIds` and `users` cover all users of the server, including the signed-in one. `users` are sorted by display name, `pinnedUserIds` by when they were pinned, `emoji` by name and `sounds` by when they were added. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
+`onlineUserIds` and `users` cover all users of the server, including the signed-in one. `users` are sorted by display name, `pinnedUserIds` by when they were pinned, `emoji` by name, `sounds` by when they were added and `events` (messages, as in `GET /events`) by when they start. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
 
 If the account no longer exists, the server closes the connection with status 1008 instead.
 
@@ -390,7 +426,7 @@ Someone left a group or was removed. Sent to the remaining members and to that u
 A message was sent in one of the user's conversations, by anyone including the user. `data` is the message, with the sender's `nonce`. Sent to every member's connections, so the sender's other devices see it too.
 
 ```json
-{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
+{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
 ```
 
 #### `message.updated`
@@ -419,6 +455,46 @@ A member pinned or unpinned a message. `pin` is the message's new [`pin`](#pinne
 
 ```json
 { "type": "message.pinned", "data": { "conversationId": "0193…", "messageId": "0193…", "pin": { "userId": "0193…", "pinnedAt": "…" } } }
+```
+
+#### `poll.voted`, `poll.unvoted`
+
+A member voted for an option of a [poll](#polls-and-events) or took the vote back. Sent to every member's connections, the voting user's too.
+
+```json
+{ "type": "poll.voted", "data": { "conversationId": "0193…", "messageId": "0193…", "optionId": "0193…", "userId": "0193…" } }
+```
+
+#### `poll.closed`
+
+The author closed a poll. Sent to every member's connections.
+
+```json
+{ "type": "poll.closed", "data": { "conversationId": "0193…", "messageId": "0193…", "closedAt": "…" } }
+```
+
+#### `event.responded`
+
+A member accepted or declined an [event](#polls-and-events), or took their answer back (`answer` null). Sent to every member's connections, the answering user's too.
+
+```json
+{ "type": "event.responded", "data": { "conversationId": "0193…", "messageId": "0193…", "userId": "0193…", "answer": "accepted" } }
+```
+
+#### `event.moved`
+
+The author changed when an event takes place. Sent to every member's connections.
+
+```json
+{ "type": "event.moved", "data": { "conversationId": "0193…", "messageId": "0193…", "startsAt": "…", "endsAt": null } }
+```
+
+#### `event.reminder`
+
+An event starts in 15 minutes. Sent once to the connections of the members who haven't declined it, if they are connected at that moment. `title` is the text of its message.
+
+```json
+{ "type": "event.reminder", "data": { "conversationId": "0193…", "messageId": "0193…", "title": "Game night", "startsAt": "…" } }
 ```
 
 #### `typing.started`

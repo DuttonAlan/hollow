@@ -42,4 +42,14 @@ public class Message
     public ICollection<Attachment> Attachments { get; } = [];
 
     public ICollection<Reaction> Reactions { get; } = [];
+
+    /// <summary>
+    /// Set if the message asks a poll. A message has a poll, an event or neither.
+    /// </summary>
+    public Poll? Poll { get; set; }
+
+    /// <summary>
+    /// Set if the message plans an event.
+    /// </summary>
+    public PlannedEvent? Event { get; set; }
 }
