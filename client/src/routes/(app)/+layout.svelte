@@ -3,10 +3,12 @@
   import { showUnreadCount } from "#lib/badge.ts";
   import IncomingCall from "#lib/components/IncomingCall.svelte";
   import ProfileCard from "#lib/components/ProfileCard.svelte";
+  import QuickSwitcher from "#lib/components/QuickSwitcher.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { customEmoji } from "#lib/customEmoji.svelte.ts";
+  import { drafts } from "#lib/drafts.svelte.ts";
   import { events } from "#lib/events.svelte.ts";
   import { find } from "#lib/find.svelte.ts";
   import { gallery } from "#lib/gallery.svelte.ts";
@@ -24,7 +26,7 @@
   import { soundboard } from "#lib/soundboard.svelte.ts";
   import { typing } from "#lib/typing.svelte.ts";
   import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
-  import { isMuteShortcut } from "#lib/shortcuts.ts";
+  import { isMuteShortcut, isSwitcherShortcut } from "#lib/shortcuts.ts";
   import { voice } from "#lib/voice.svelte.ts";
   import { voiceMessages } from "#lib/voiceMessages.svelte.ts";
 
@@ -45,6 +47,7 @@
       notifications.reset();
       uploads.reset();
       replies.reset();
+      drafts.reset();
       find.reset();
       pins.reset();
       gallery.reset();
@@ -62,10 +65,17 @@
   $effect(() => showUnreadCount(unread));
   onDestroy(() => showUnreadCount(0));
 
+  let switching = $state(false);
+
   function onkeydown(e: KeyboardEvent) {
-    if (!isMuteShortcut(e)) return;
-    e.preventDefault();
-    if (!e.repeat) voice.toggleMute();
+    if (isMuteShortcut(e)) {
+      e.preventDefault();
+      if (!e.repeat) voice.toggleMute();
+    } else if (isSwitcherShortcut(e)) {
+      e.preventDefault();
+      // Not over another dialog, where it would take the place of what the user was doing.
+      if (switching || !document.querySelector("dialog[open]")) switching = !switching;
+    }
   }
 </script>
 
@@ -80,6 +90,7 @@
 
 <IncomingCall />
 <ProfileCard />
+<QuickSwitcher bind:open={switching} />
 
 <style>
   .app {
