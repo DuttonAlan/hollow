@@ -12,7 +12,8 @@ export function loadThumbnail(id: string): Blob | Promise<Blob> {
   return session.blob(`/attachments/${id}/thumbnail`).then((blob) => {
     thumbnails.set(id, blob);
     // Maps keep the order of insertion, so the first one is the oldest.
-    if (thumbnails.size > MAX_THUMBNAILS) thumbnails.delete(thumbnails.keys().next().value!);
+    if (thumbnails.size > MAX_THUMBNAILS)
+      thumbnails.delete(thumbnails.keys().next().value!);
     return blob;
   });
 }
@@ -23,21 +24,41 @@ const MAX_AVATARS = 500;
 
 /** Returns the blob itself if it's in memory, so it can be shown without waiting. */
 export function loadAvatar(id: string): Blob | Promise<Blob> {
-  const known = avatars.get(id);
+  return loadOnce(avatars, MAX_AVATARS, id, `/avatars/${id}`);
+}
+
+/** Images of link previews by the preview's ID. Like pictures, they never change. */
+const previewImages = new Map<string, Blob | Promise<Blob>>();
+const MAX_PREVIEW_IMAGES = 200;
+
+/** Returns the blob itself if it's in memory, so it can be shown without waiting. */
+export function loadPreviewImage(id: string): Blob | Promise<Blob> {
+  return loadOnce(
+    previewImages,
+    MAX_PREVIEW_IMAGES,
+    id,
+    `/link-previews/${id}/image`,
+  );
+}
+
+/** Fetches an image that never changes once, keeping at most `max` of them. */
+function loadOnce(cache: Map<string, Blob | Promise<Blob>>, max: number, id: string, path: string): Blob | Promise<Blob> {
+  const known = cache.get(id);
   if (known) return known;
-  const loading = session.blob(`/avatars/${id}`).then(
+  const loading = session.blob(path).then(
     (blob) => {
-      if (avatars.get(id) === loading) avatars.set(id, blob);
+      if (cache.get(id) === loading) cache.set(id, blob);
       return blob;
     },
     (e: unknown) => {
       // Tried again the next time it's shown.
-      avatars.delete(id);
+      cache.delete(id);
       throw e;
     },
   );
-  avatars.set(id, loading);
-  if (avatars.size > MAX_AVATARS) avatars.delete(avatars.keys().next().value!);
+  cache.set(id, loading);
+  // Maps keep the order of insertion, so the first one is the oldest.
+  if (cache.size > max) cache.delete(cache.keys().next().value!);
   return loading;
 }
 
@@ -48,6 +69,7 @@ export function loadOriginal(id: string): Promise<Blob> {
 export function clearImages() {
   thumbnails.clear();
   avatars.clear();
+  previewImages.clear();
 }
 
 /** Passes on a URL for the blob once it's there. Returns a function that frees it, for use in an `$effect`. */

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Hollow.Server.Contracts;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Data.Entities;
+using Hollow.Server.Infrastructure.LinkPreviews;
 using Hollow.Server.Infrastructure.LiveKit;
 using Hollow.Server.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -41,6 +42,16 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
     /// Stands in for LiveKit's API.
     /// </summary>
     public FakeLiveKit LiveKit { get; } = new();
+
+    /// <summary>
+    /// Stands in for the pages that link previews fetch.
+    /// </summary>
+    public FakeWeb Web { get; } = new();
+
+    /// <summary>
+    /// How long fetching one link preview may take.
+    /// </summary>
+    public const int LinkPreviewTimeoutSeconds = 1;
 
     private readonly string _storagePath = Path.Combine(Path.GetTempPath(), $"hollow-test-{Guid.NewGuid():N}");
     private string _connectionString = "";
@@ -83,8 +94,12 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("LiveKit:Url", FakeLiveKit.Url);
         builder.UseSetting("LiveKit:ApiKey", FakeLiveKit.ApiKey);
         builder.UseSetting("LiveKit:ApiSecret", FakeLiveKit.ApiSecret);
+        builder.UseSetting("LinkPreviews:TimeoutSeconds", $"{LinkPreviewTimeoutSeconds}");
         builder.ConfigureTestServices(services =>
-            services.AddHttpClient<LiveKitClient>().ConfigurePrimaryHttpMessageHandler(() => LiveKit));
+        {
+            services.AddHttpClient<LiveKitClient>().ConfigurePrimaryHttpMessageHandler(() => LiveKit);
+            services.AddHttpClient<LinkPreviewFetcher>().ConfigurePrimaryHttpMessageHandler(() => Web);
+        });
     }
 
     public async Task<T> WithDbAsync<T>(Func<HollowDbContext, Task<T>> action)
@@ -124,7 +139,9 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
 
     private static async Task<PostgreSqlContainer> StartContainerAsync()
     {
-        var container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+        // Every factory keeps its own pool of connections while the test classes run side by side, which together
+        // exceed Postgres' default limit of 100.
+        var container = new PostgreSqlBuilder("postgres:18-alpine").WithCommand("-c", "max_connections=300").Build();
         await container.StartAsync();
         return container;
     }

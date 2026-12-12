@@ -4,6 +4,7 @@ using Hollow.Server.Infrastructure.Data.Entities;
 using Hollow.Server.Infrastructure.Data.Queries;
 using Hollow.Server.Infrastructure.Gateway;
 using Hollow.Server.Infrastructure.Gifs;
+using Hollow.Server.Infrastructure.LinkPreviews;
 using Hollow.Server.Services.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,10 +12,16 @@ namespace Hollow.Server.Services;
 
 /// <summary>
 /// Reading and sending messages, which can ask a poll, plan an event, be a voice message or a GIF, and editing and
-/// deleting them for their author only. Messages in conversations the caller is not a member of count as not found,
+/// deleting them for their author only. Previews of their links follow later, see <see cref="LinkPreviewService"/>. Messages in conversations the caller is not a member of count as not found,
 /// also for their author.
 /// </summary>
-public sealed class MessageService(HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner, Klipy klipy)
+public sealed class MessageService(
+    HollowDbContext db,
+    ConnectionRegistry gateway,
+    AttachmentCleaner cleaner,
+    Klipy klipy,
+    PendingLinkPreviews pendingPreviews,
+    LinkPreviewService previews)
 {
     public const int MaxContentLength = 4000;
 
@@ -205,6 +212,10 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
         var dto = saved with { Nonce = request.Nonce };
         var memberIds = await db.MemberIdsAsync(conversationId, CancellationToken.None);
         await gateway.SendToUsersAsync(memberIds, GatewayEnvelope.Create(GatewayEvents.MessageCreated, dto), CancellationToken.None);
+        if (!isTitle && MessageLinks.Find(content).Count > 0)
+        {
+            pendingPreviews.Add(message.Id);
+        }
 
         return dto;
     }
@@ -255,6 +266,11 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
             await db.MemberIdsAsync(message.ConversationId, CancellationToken.None),
             GatewayEnvelope.Create(GatewayEvents.MessageUpdated, edited),
             CancellationToken.None);
+        if (!isTitle && (edited.LinkPreviews.Count > 0 || MessageLinks.Find(content).Count > 0))
+        {
+            pendingPreviews.Add(id);
+        }
+
         return edited;
     }
 
@@ -298,6 +314,7 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
             CancellationToken.None);
         await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, message.ConversationId, memberIds);
         await cleaner.DeleteAsync(message.Attachments.Select(a => a.Id));
+        await previews.DeleteOrphansAsync();
     }
 
     /// <summary>

@@ -108,11 +108,26 @@ export interface Message {
   event: PlannedEvent | null;
   /** Set if the message is a GIF; it then has no text. */
   gif: Gif | null;
+  /** Of the pages it links to, in the order of the links. The server fills them in after sending (`link_previews.updated`). */
+  linkPreviews: LinkPreview[];
   createdAt: string;
   /** Time of the latest edit, or null if it was never edited. */
   editedAt: string | null;
   /** Set by the sender's client; echoed back so it can match its optimistic copy. */
   nonce?: string | null;
+}
+
+/** What a page that a message links to shows. Title or description may be empty, not both. */
+export interface LinkPreview {
+  id: string;
+  /** The link as the message has it. */
+  url: string;
+  title: string;
+  description: string;
+  /** The site's name, or its host name. */
+  siteName: string;
+  /** The server's copy of the page's image (`/link-previews/{id}/image`), or null if it has none. */
+  image: { width: number; height: number } | null;
 }
 
 /** The message a reply answers, as the reply quotes it. */
@@ -336,6 +351,13 @@ export interface MessagePinData {
   conversationId: string;
   messageId: string;
   pin: Pin | null;
+}
+
+/** All previews of a message's links. */
+export interface LinkPreviewsData {
+  conversationId: string;
+  messageId: string;
+  linkPreviews: LinkPreview[];
 }
 
 export interface PollVoteData {

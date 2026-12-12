@@ -343,6 +343,67 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.ToTable("invites", (string)null);
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.LinkPreview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<int>("ImageHeight")
+                        .HasColumnType("integer")
+                        .HasColumnName("image_height");
+
+                    b.Property<string>("ImageKey")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("image_key");
+
+                    b.Property<int>("ImageWidth")
+                        .HasColumnType("integer")
+                        .HasColumnName("image_width");
+
+                    b.Property<Guid?>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("SiteName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("site_name");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_link_previews");
+
+                    b.HasIndex("MessageId")
+                        .HasDatabaseName("ix_link_previews_message_id");
+
+                    b.ToTable("link_previews", (string)null);
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Message", b =>
                 {
                     b.Property<Guid>("Id")
@@ -845,6 +906,17 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("UsedByUser");
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.LinkPreview", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Message", "Message")
+                        .WithMany("LinkPreviews")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_link_previews_messages_message_id");
+
+                    b.Navigation("Message");
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Message", b =>
                 {
                     b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "Author")
@@ -1018,6 +1090,8 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("Event");
 
                     b.Navigation("Gif");
+
+                    b.Navigation("LinkPreviews");
 
                     b.Navigation("Poll");
 

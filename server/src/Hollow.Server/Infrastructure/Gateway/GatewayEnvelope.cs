@@ -40,6 +40,7 @@ public static class GatewayEvents
     public const string ReactionRemoved = "reaction.removed";
     public const string MessagePinned = "message.pinned";
     public const string MessageUnpinned = "message.unpinned";
+    public const string LinkPreviewsUpdated = "link_previews.updated";
     public const string PollVoted = "poll.voted";
     public const string PollUnvoted = "poll.unvoted";
     public const string PollClosed = "poll.closed";
@@ -97,6 +98,11 @@ public sealed record ReactionData(Guid ConversationId, Guid MessageId, Guid User
 /// A message was pinned (with <see cref="Pin"/>) or unpinned (without).
 /// </summary>
 public sealed record MessagePinData(Guid ConversationId, Guid MessageId, PinDto? Pin);
+
+/// <summary>
+/// The previews of a message's links, all of them, in the order of the links.
+/// </summary>
+public sealed record LinkPreviewsData(Guid ConversationId, Guid MessageId, IReadOnlyList<LinkPreviewDto> LinkPreviews);
 
 public sealed record PollVoteData(Guid ConversationId, Guid MessageId, Guid OptionId, Guid UserId);
 

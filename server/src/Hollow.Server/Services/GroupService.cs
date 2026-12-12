@@ -13,7 +13,12 @@ namespace Hollow.Server.Services;
 /// so every change to one is forbidden.
 /// </summary>
 public sealed class GroupService(
-    HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner, CallService calls, AvatarService avatars)
+    HollowDbContext db,
+    ConnectionRegistry gateway,
+    AttachmentCleaner cleaner,
+    CallService calls,
+    AvatarService avatars,
+    LinkPreviewService previews)
 {
     public const int MaxNameLength = 100;
     public const int MaxMembers = 100;
@@ -280,6 +285,11 @@ public sealed class GroupService(
 
         await calls.RemoveFormerMemberAsync(id, memberId);
         await cleaner.DeleteAsync(orphanedAttachments);
+        if (remaining.Count == 0)
+        {
+            await previews.DeleteOrphansAsync();
+        }
+
         await avatars.DeleteAsync(orphanedAvatar);
     }
 

@@ -25,12 +25,15 @@ public static class ServiceSetup
         services.AddScoped<SoundService>();
         services.AddScoped<PollService>();
         services.AddScoped<EventService>();
+        services.AddScoped<LinkPreviewService>();
+        services.AddSingleton<PendingLinkPreviews>();
 
         services.AddHostedService<BootstrapInvite>();
-        services.AddHostedService<UnsentAttachmentsJob>();
+        services.AddHostedService<FileCleanupJob>();
         services.AddHostedService<CallSyncJob>();
         services.AddHostedService<StatusExpiryJob>();
         services.AddHostedService<EventReminderJob>();
+        services.AddHostedService<LinkPreviewWorker>();
         return services;
     }
 }

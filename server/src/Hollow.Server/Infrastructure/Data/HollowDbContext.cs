@@ -22,6 +22,7 @@ public class HollowDbContext(DbContextOptions<HollowDbContext> options) : DbCont
     public DbSet<PlannedEvent> Events => Set<PlannedEvent>();
     public DbSet<EventResponse> EventResponses => Set<EventResponse>();
     public DbSet<Gif> Gifs => Set<Gif>();
+    public DbSet<LinkPreview> LinkPreviews => Set<LinkPreview>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

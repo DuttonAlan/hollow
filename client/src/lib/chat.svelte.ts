@@ -12,6 +12,7 @@ import type {
   EventMovedData,
   EventRespondedData,
   Gif,
+  LinkPreviewsData,
   MemberAddedData,
   MemberRemovedData,
   Message,
@@ -95,6 +96,7 @@ class Chat {
     gateway.on<MessagePinData>("message.pinned", (data) => this.applyPin(data));
     gateway.on<MessagePinData>("message.unpinned", (data) => this.applyPin(data));
     gateway.on<User>("user.updated", (user) => this.#onUserUpdated(user));
+    gateway.on<LinkPreviewsData>("link_previews.updated", (data) => this.#onLinkPreviews(data));
     gateway.on<PollVoteData>("poll.voted", (data) => this.#applyVote(data, true));
     gateway.on<PollVoteData>("poll.unvoted", (data) => this.#applyVote(data, false));
     gateway.on<PollClosedData>("poll.closed", (data) => this.#onPollClosed(data));
@@ -518,6 +520,7 @@ class Chat {
       poll: null,
       event: null,
       gif,
+      linkPreviews: [],
       createdAt: new Date().toISOString(),
       editedAt: null,
       nonce,
@@ -695,6 +698,12 @@ class Chat {
     const i = message.reactions.findIndex((r) => r.userId === userId && r.emoji === emoji);
     if (added && i < 0) message.reactions.push({ userId, emoji });
     else if (!added && i >= 0) message.reactions.splice(i, 1);
+  }
+
+  /** Also for a message that waits in `#later`, as the previews come only once. */
+  #onLinkPreviews({ conversationId, messageId, linkPreviews }: LinkPreviewsData) {
+    const waiting = this.#later.get(conversationId)?.filter((m) => m.id === messageId) ?? [];
+    for (const message of [...this.#copies(conversationId, messageId), ...waiting]) message.linkPreviews = linkPreviews;
   }
 
   #applyVote({ conversationId, messageId, optionId, userId }: PollVoteData, voted: boolean) {
