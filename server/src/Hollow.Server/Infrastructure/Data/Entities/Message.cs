@@ -52,4 +52,9 @@ public class Message
     /// Set if the message plans an event.
     /// </summary>
     public PlannedEvent? Event { get; set; }
+
+    /// <summary>
+    /// Set if the message is a GIF, which it then shows instead of text.
+    /// </summary>
+    public Gif? Gif { get; set; }
 }

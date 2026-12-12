@@ -40,9 +40,23 @@ public class Attachment
     /// </summary>
     public required string StorageKey { get; init; }
 
+    /// <summary>
+    /// Length of a voice message, as its recording app measured it. Only set for voice messages.
+    /// </summary>
+    public int? VoiceDurationMs { get; init; }
+
+    /// <summary>
+    /// How loud a voice message is over its length, one byte from 0 to 255 for each of
+    /// <see cref="Services.AttachmentService.WaveformLength"/> equal parts. Set exactly when
+    /// <see cref="VoiceDurationMs"/> is.
+    /// </summary>
+    public byte[]? Waveform { get; init; }
+
     public string ThumbnailKey => StorageKey + ".thumbnail";
 
     public bool IsImage => Width is not null;
+
+    public bool IsVoice => VoiceDurationMs is not null;
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

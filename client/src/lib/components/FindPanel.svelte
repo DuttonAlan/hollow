@@ -87,9 +87,15 @@
         {#each highlight(text, words) as part, i (i)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
       </span>
     {/if}
+    {#if message.gif}
+      <span class="file">
+        <Icon name="image" size={16} />
+        <span class="ellipsis">GIF{message.gif.title ? `: ${message.gif.title}` : ""}</span>
+      </span>
+    {/if}
     {#each message.attachments as file (file.id)}
       <span class="file">
-        <Icon name="file" size={16} />
+        <Icon name={file.voice ? "mic" : "file"} size={16} />
         <span class="ellipsis">
           {#each highlight(file.fileName, words) as part, i (i)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
         </span>

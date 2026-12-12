@@ -11,6 +11,7 @@ import type {
   EventAnswer,
   EventMovedData,
   EventRespondedData,
+  Gif,
   MemberAddedData,
   MemberRemovedData,
   Message,
@@ -24,6 +25,7 @@ import type {
   Reply,
   User,
 } from "#lib/types.ts";
+import { isVoice } from "#lib/types.ts";
 
 export interface ChatMessage extends Message {
   /** Only on messages that haven't reached the server yet. */
@@ -490,8 +492,14 @@ class Chat {
     return copies.filter((m): m is Message => m?.id === messageId);
   }
 
-  /** The attachments are uploaded already. */
-  send(conversationId: string, content: string, attachments: Attachment[] = [], replyTo: Message | null = null) {
+  /** The attachments are uploaded already. A message with a GIF has no text and no attachments. */
+  send(
+    conversationId: string,
+    content: string,
+    attachments: Attachment[] = [],
+    replyTo: Message | null = null,
+    gif: Gif | null = null,
+  ) {
     const user = session.user;
     if (!user) return;
     const nonce = crypto.randomUUID();
@@ -509,6 +517,7 @@ class Chat {
       pin: null,
       poll: null,
       event: null,
+      gif,
       createdAt: new Date().toISOString(),
       editedAt: null,
       nonce,
@@ -577,11 +586,11 @@ class Chat {
   async #post(conversationId: string, nonce: string) {
     const pending = this.#pending(conversationId, nonce);
     if (!pending) return;
-    const { content, attachments, replyTo } = pending;
+    const { content, attachments, replyTo, gif } = pending;
     try {
       const message = await session.api<Message>(`/conversations/${conversationId}/messages`, {
         method: "POST",
-        body: { content, nonce, attachmentIds: attachments.map((a) => a.id), replyToId: replyTo?.id },
+        body: { content, nonce, attachmentIds: attachments.map((a) => a.id), replyToId: replyTo?.id, gif },
       });
       this.#receive(message);
     } catch (e) {
@@ -804,6 +813,8 @@ function quote(message: Message): Reply {
     authorId: message.authorId,
     content: quotedText(message.content),
     attachmentCount: message.attachments.length,
+    isVoice: message.attachments.some(isVoice),
+    isGif: message.gif !== null,
   };
 }
 

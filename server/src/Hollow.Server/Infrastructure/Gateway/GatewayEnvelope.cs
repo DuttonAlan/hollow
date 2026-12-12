@@ -82,7 +82,8 @@ public sealed record ReadyData(
     IReadOnlyList<CustomEmojiDto> Emoji,
     IReadOnlyList<SoundDto> Sounds,
     IReadOnlyList<MessageDto> Events,
-    long MaxAttachmentBytes);
+    long MaxAttachmentBytes,
+    GifSearchDto? Gifs);
 
 public sealed record MemberAddedData(Guid ConversationId, UserDto Member);
 

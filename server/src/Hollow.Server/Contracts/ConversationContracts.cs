@@ -59,7 +59,8 @@ public sealed record ConversationDto(
                 m.Content,
                 m.Attachments
                     .OrderBy(a => a.Position)
-                    .Select(a => new AttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Width, a.Height))
+                    .AsQueryable()
+                    .Select(AttachmentDto.Projection)
                     .ToList(),
                 m.ReplyTo == null
                     ? null
@@ -67,7 +68,9 @@ public sealed record ConversationDto(
                         m.ReplyTo.Id,
                         m.ReplyTo.AuthorId,
                         m.ReplyTo.Content.Substring(0, ReplyDto.MaxContentLength),
-                        m.ReplyTo.Attachments.Count),
+                        m.ReplyTo.Attachments.Count,
+                        m.ReplyTo.Attachments.Any(a => a.VoiceDurationMs != null),
+                        m.ReplyTo.Gif != null),
                 m.Reactions
                     .OrderBy(r => r.CreatedAt)
                     .Select(r => new ReactionDto(r.UserId, r.Emoji))
@@ -91,6 +94,7 @@ public sealed record ConversationDto(
                             .OrderBy(r => r.RespondedAt)
                             .Select(r => new EventResponseDto(r.UserId, r.Answer))
                             .ToList()),
+                m.Gif == null ? null : new GifDto(m.Gif.Slug, m.Gif.Title, m.Gif.Url, m.Gif.Width, m.Gif.Height),
                 m.CreatedAt,
                 m.EditedAt,
                 null))

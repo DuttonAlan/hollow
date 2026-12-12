@@ -4,6 +4,7 @@ using System.Text.Json;
 using Hollow.Server.Contracts;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Data.Queries;
+using Hollow.Server.Infrastructure.Gifs;
 using Hollow.Server.Infrastructure.LiveKit;
 using Hollow.Server.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,7 @@ public sealed partial class GatewayHandler(
     IServiceScopeFactory scopes,
     IOptions<GatewayOptions> options,
     IOptions<AttachmentOptions> attachmentOptions,
+    Klipy klipy,
     ILogger<GatewayHandler> logger)
 {
     public async Task RunAsync(WebSocket socket, Guid userId, CancellationToken ct)
@@ -83,7 +85,8 @@ public sealed partial class GatewayHandler(
             await db.CustomEmoji.AsNoTracking().OrderBy(e => e.Name).Select(CustomEmojiDto.Projection).ToListAsync(ct),
             await db.Sounds.AsNoTracking().OrderBy(s => s.Id).Select(SoundDto.Projection).ToListAsync(ct),
             await db.UpcomingEventsAsync(userId, DateTimeOffset.UtcNow, ct),
-            attachmentOptions.Value.MaxFileBytes);
+            attachmentOptions.Value.MaxFileBytes,
+            klipy.SearchFor(userId));
     }
 
     private async Task ReceiveLoopAsync(GatewayConnection connection, CancellationToken ct)

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { chat } from "#lib/chat.svelte.ts";
+  import { formatDuration } from "#lib/format.ts";
+  import { gifs, type GifResult } from "#lib/gifs.svelte.ts";
   import { mentionQuery } from "#lib/mentions.ts";
   import { people } from "#lib/people.svelte.ts";
   import { replies } from "#lib/replies.svelte.ts";
@@ -7,10 +9,12 @@
   import { typing, typingText } from "#lib/typing.svelte.ts";
   import type { User } from "#lib/types.ts";
   import { filesIn, uploads } from "#lib/uploads.svelte.ts";
+  import { LIVE_LEVELS, VoiceRecorder, voiceMessages } from "#lib/voiceMessages.svelte.ts";
   import Avatar from "./Avatar.svelte";
   import ContextMenu from "./ContextMenu.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
   import EventDialog from "./EventDialog.svelte";
+  import GifPicker from "./GifPicker.svelte";
   import Icon from "./Icon.svelte";
   import PollDialog from "./PollDialog.svelte";
   import UploadTray from "./UploadTray.svelte";
@@ -25,6 +29,11 @@
   let field: HTMLTextAreaElement;
   let picker: HTMLInputElement;
   let emojiAnchor = $state<DOMRect | null>(null);
+  let gifAnchor = $state<DOMRect | null>(null);
+  /** While recording a voice message. */
+  let recorder = $state<VoiceRecorder | null>(null);
+  let finishing = false;
+  let micError = $state<string | null>(null);
   /** Where the menu for polls and events opens. */
   let planMenu = $state<{ x: number; y: number } | null>(null);
   let pollOpen = $state(false);
@@ -41,6 +50,11 @@
   const uploaded = $derived(files.every((f) => f.status === "done"));
   const canSend = $derived((text.trim().length > 0 || files.length > 0) && uploaded && text.length <= MAX_LENGTH);
   const replyTo = $derived(replies.to(conversationId));
+  /** With nothing to send, the send button records a voice message instead. */
+  const canRecord = $derived(text.trim().length === 0 && files.length === 0);
+  const pendingVoice = $derived(voiceMessages.get(conversationId));
+  /** The latest levels of the recording, right-aligned. */
+  const liveBars = $derived(recorder ? [...Array<number>(LIVE_LEVELS - recorder.live.length).fill(0), ...recorder.live] : []);
   const typingNames = $derived(
     typing.in(conversationId).map((id) => people.get(id)?.displayName ?? chat.users[id]?.displayName ?? "Someone"),
   );
@@ -56,6 +70,12 @@
       .filter(matches)
       .sort((a, b) => Number(!b.username.startsWith(q)) - Number(!a.username.startsWith(q)))
       .slice(0, MAX_SUGGESTIONS);
+  });
+
+  // Another conversation doesn't get this one's recording.
+  $effect(() => {
+    void conversationId;
+    return () => cancelRecording();
   });
 
   // Grow with the text up to a limit, then scroll.
@@ -83,6 +103,50 @@
     typing.sent(conversationId);
     text = "";
     mention = null;
+  }
+
+  async function startRecording() {
+    micError = null;
+    const started = new VoiceRecorder();
+    recorder = started;
+    finishing = false;
+    try {
+      await started.start(() => void finishRecording());
+    } catch (e) {
+      console.warn("[composer] could not record", e);
+      started.cancel();
+      if (recorder === started) recorder = null;
+      micError = "Hollow can't use the microphone. Check that it may in the system settings.";
+    }
+  }
+
+  /** Sends what was recorded. */
+  async function finishRecording() {
+    const running = recorder;
+    if (!running || finishing) return;
+    finishing = true;
+    const recording = await running.stop();
+    if (recorder !== running) return;
+    recorder = null;
+    if (!recording) return;
+    voiceMessages.send(conversationId, recording, replyTo ?? null);
+    replies.cancel(conversationId);
+  }
+
+  function cancelRecording() {
+    recorder?.cancel();
+    recorder = null;
+  }
+
+  // Back to typing once the recording is over.
+  $effect(() => {
+    if (!recorder) field.focus();
+  });
+
+  function sendGif(result: GifResult, query: string) {
+    chat.send(conversationId, "", [], replyTo ?? null, result.gif);
+    gifs.shared(result.gif, query);
+    replies.cancel(conversationId);
   }
 
   function oninput() {
@@ -151,6 +215,7 @@
 
   /** Wherever the focus is, so a screenshot can be pasted right after clicking on a message. */
   function onpaste(e: ClipboardEvent) {
+    if (recorder) return;
     const inOtherField = e.target instanceof Element && e.target !== field && e.target.closest("input, textarea");
     if (inOtherField || document.querySelector("dialog[open]")) return;
     // Office apps add a picture of the copied text. The text is what's meant then.
@@ -210,7 +275,55 @@
     </div>
   {/if}
   <UploadTray {conversationId} />
-  <div class="row">
+  {#if pendingVoice}
+    <div class="notice" role="status">
+      {#if pendingVoice.status === "uploading"}
+        Sending voice message…
+      {:else}
+        <span class="failed">{pendingVoice.error ?? "Couldn't send the voice message."}</span>
+        <button type="button" class="link" onclick={() => voiceMessages.retry(conversationId)}>Try again</button>
+        <button type="button" class="link" onclick={() => voiceMessages.discard(conversationId)}>Discard</button>
+      {/if}
+    </div>
+  {:else if micError}
+    <div class="notice" role="alert"><span class="failed">{micError}</span></div>
+  {/if}
+  {#if recorder}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="row recording"
+      onkeydown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cancelRecording();
+        }
+      }}
+    >
+      <button type="button" class="tool" onclick={cancelRecording} aria-label="Discard recording" title="Discard (Escape)">
+        <Icon name="trash" />
+      </button>
+      <span class="dot" aria-hidden="true"></span>
+      <span class="elapsed" role="timer" aria-label="Recording">{formatDuration(recorder.elapsedMs)}</span>
+      <span class="live" aria-hidden="true">
+        {#each liveBars as level, i (i)}
+          <span class="bar" style:height="{Math.max(2, level * 24)}px"></span>
+        {/each}
+      </span>
+      <!-- svelte-ignore a11y_autofocus -->
+      <button
+        type="button"
+        class="send primary"
+        onclick={finishRecording}
+        aria-label="Send voice message"
+        title="Send voice message"
+        autofocus
+      >
+        <Icon name="send" />
+      </button>
+    </div>
+  {/if}
+  <!-- Hidden rather than removed while recording, so the text stays where it was. -->
+  <div class="row" hidden={!!recorder}>
     <input bind:this={picker} type="file" multiple hidden onchange={onpick} />
     <button type="button" class="tool" onclick={() => picker.click()} aria-label="Attach files" title="Attach files">
       <Icon name="attach" />
@@ -243,12 +356,34 @@
       maxlength={MAX_LENGTH}
       aria-label="Message"
     ></textarea>
+    {#if gifs.enabled}
+      <button
+        type="button"
+        class="tool gif"
+        onclick={(e) => (gifAnchor = e.currentTarget.getBoundingClientRect())}
+        aria-label="GIFs"
+        title="GIFs">GIF</button
+      >
+    {/if}
     <button type="button" class="tool" onclick={openEmoji} aria-label="Emoji" title="Emoji">
       <Icon name="emoji" />
     </button>
-    <button type="submit" class="send primary" disabled={!canSend} aria-label="Send" title={uploaded ? "Send (Enter)" : "Wait until all files are uploaded"}>
-      <Icon name="send" />
-    </button>
+    {#if canRecord}
+      <button
+        type="button"
+        class="send primary"
+        onclick={startRecording}
+        disabled={!!pendingVoice}
+        aria-label="Record a voice message"
+        title={pendingVoice ? "Wait until the voice message is sent" : "Record a voice message"}
+      >
+        <Icon name="mic" />
+      </button>
+    {:else}
+      <button type="submit" class="send primary" disabled={!canSend} aria-label="Send" title={uploaded ? "Send (Enter)" : "Wait until all files are uploaded"}>
+        <Icon name="send" />
+      </button>
+    {/if}
   </div>
 </form>
 
@@ -267,6 +402,10 @@
 
 <PollDialog bind:open={pollOpen} {conversationId} />
 <EventDialog bind:open={eventOpen} {conversationId} />
+
+{#if gifAnchor}
+  <GifPicker anchor={gifAnchor} onpick={sendGif} onclose={() => (gifAnchor = null)} />
+{/if}
 
 {#if emojiAnchor}
   <EmojiPicker anchor={emojiAnchor} onpick={insertEmoji} onclose={() => (emojiAnchor = null)} />
@@ -287,6 +426,10 @@
     display: flex;
     align-items: flex-end;
     gap: var(--space-8);
+  }
+
+  .row[hidden] {
+    display: none;
   }
 
   .composer:focus-within {
@@ -376,6 +519,82 @@
 
   .cancel:hover {
     color: var(--text);
+  }
+
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    padding: 0 var(--space-8) var(--space-8);
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  .failed {
+    color: var(--bad);
+  }
+
+  .link {
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: inherit;
+  }
+
+  .recording {
+    align-items: center;
+  }
+
+  .dot {
+    flex-shrink: 0;
+    width: var(--space-8);
+    height: var(--space-8);
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dot {
+      animation: none;
+    }
+  }
+
+  .elapsed {
+    min-width: 5ch;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .live {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    height: var(--control);
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .live .bar {
+    flex-shrink: 0;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+
+  .gif {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
   }
 
   textarea {

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Hollow needs your microphone for voice calls.</string>
+  <string>Hollow needs your microphone for voice calls and voice messages.</string>
   <key>NSCameraUsageDescription</key>
   <string>Hollow needs camera access for video and screen sharing.</string>
   <key>NSDownloadsFolderUsageDescription</key>

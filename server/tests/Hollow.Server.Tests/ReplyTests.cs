@@ -17,7 +17,7 @@ public sealed class ReplyTests(HollowFactory factory) : IClassFixture<HollowFact
 
         var reply = await bob.ReplyAsync(conversation.Id, question.Id, "yes");
 
-        var expected = new ReplyDto(question.Id, alice.Id, new string('?', ReplyDto.MaxContentLength), 0);
+        var expected = new ReplyDto(question.Id, alice.Id, new string('?', ReplyDto.MaxContentLength), 0, false, false);
         Assert.Equal(expected, reply.ReplyTo);
         Assert.Equal(expected, (await aliceSocket.ExpectAsync<MessageDto>(GatewayEvents.MessageCreated)).ReplyTo);
         Assert.Equal(expected, (await alice.PageAsync(conversation.Id)).Messages[^1].ReplyTo);

@@ -22,6 +22,18 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 public sealed class AttachmentService(
     HollowDbContext db, IFileStore files, ImageProcessor images, DownloadLinks links, IOptions<AttachmentOptions> options)
 {
+    /// <summary>
+    /// The longest voice message.
+    /// </summary>
+    public const int MaxVoiceDurationMs = 5 * 60 * 1000;
+
+    /// <summary>
+    /// How many parts of a voice message its waveform has.
+    /// </summary>
+    public const int WaveformLength = 48;
+
+    public const string VoiceFileName = "Voice message";
+
     private static readonly FileExtensionContentTypeProvider ContentTypes = new();
 
     public async Task<AttachmentDto> UploadAsync(Guid userId, string originalFileName, Stream upload, CancellationToken ct)
@@ -36,7 +48,16 @@ public sealed class AttachmentService(
         {
             // By the name, not the client's claim. Browsers never run these: they are only offered for saving.
             var contentType = ContentTypes.TryGetContentType(fileName, out var known) ? known : "application/octet-stream";
-            return await StoreAsync(upload, contentType, thumbnail: null);
+            var id = Ids.New();
+            return await StoreAsync(new Attachment
+            {
+                Id = id,
+                UploaderId = userId,
+                FileName = fileName,
+                ContentType = contentType,
+                SizeBytes = upload.Length,
+                StorageKey = StorageKeyFor(id),
+            }, upload, thumbnail: null, ct);
         }
 
         await using var image = new FileStream(
@@ -57,52 +78,117 @@ public sealed class AttachmentService(
             throw new ValidationException("file", "This image is damaged.");
         }
 
-        return await StoreAsync(image, ContentTypeOf(format), thumbnail);
-
-        async Task<AttachmentDto> StoreAsync(Stream content, string contentType, Thumbnail? thumbnail)
+        var imageId = Ids.New();
+        return await StoreAsync(new Attachment
         {
-            var id = Ids.New();
-            var key = id.ToString("N");
-            var attachment = new Attachment
-            {
-                Id = id,
-                UploaderId = userId,
-                FileName = fileName,
-                ContentType = contentType,
-                SizeBytes = content.Length,
-                Width = thumbnail?.Width,
-                Height = thumbnail?.Height,
-                // Spread over folders by the random end of the ID; its start is the time.
-                StorageKey = $"{key[^2..]}/{key}",
-            };
+            Id = imageId,
+            UploaderId = userId,
+            FileName = fileName,
+            ContentType = ContentTypeOf(format),
+            SizeBytes = image.Length,
+            Width = thumbnail?.Width,
+            Height = thumbnail?.Height,
+            StorageKey = StorageKeyFor(imageId),
+        }, image, thumbnail, ct);
+    }
 
-            try
-            {
-                await files.SaveAsync(attachment.StorageKey, content, ct);
-                if (thumbnail is not null)
-                {
-                    using var webp = new MemoryStream(thumbnail.Webp);
-                    await files.SaveAsync(attachment.ThumbnailKey, webp, ct);
-                }
-
-                db.Attachments.Add(attachment);
-                await db.SaveChangesAsync(ct);
-            }
-            catch
-            {
-                await files.DeleteAsync(attachment.StorageKey, CancellationToken.None);
-                await files.DeleteAsync(attachment.ThumbnailKey, CancellationToken.None);
-                throw;
-            }
-
-            return AttachmentDto.From(attachment);
+    /// <summary>
+    /// Uploads a voice message as the webview recorded it. Its length and waveform come from the app, which measured
+    /// them while recording: WebM files from a recording often don't say how long they are.
+    /// </summary>
+    public async Task<AttachmentDto> UploadVoiceAsync(
+        Guid userId, Stream upload, int durationMs, string? waveform, CancellationToken ct)
+    {
+        if (upload.Length > options.Value.MaxFileBytes)
+        {
+            throw new FileTooLargeException();
         }
+
+        var errors = new Dictionary<string, string[]>();
+        var format = VoiceRecording.Detect(upload);
+        if (format is null)
+        {
+            errors["file"] = ["Record the voice message as WebM or MP4."];
+        }
+
+        if (durationMs is < 1 or > MaxVoiceDurationMs)
+        {
+            errors["durationMs"] = [$"A voice message can be up to {MaxVoiceDurationMs / 60_000} minutes long."];
+        }
+
+        var levels = DecodeWaveform(waveform);
+        if (levels is null)
+        {
+            errors["waveform"] = [$"Give {WaveformLength} levels in Base64."];
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
+        }
+
+        var id = Ids.New();
+        return await StoreAsync(new Attachment
+        {
+            Id = id,
+            UploaderId = userId,
+            FileName = VoiceFileName + format!.Extension,
+            ContentType = format.ContentType,
+            SizeBytes = upload.Length,
+            VoiceDurationMs = durationMs,
+            Waveform = levels,
+            StorageKey = StorageKeyFor(id),
+        }, upload, thumbnail: null, ct);
+    }
+
+    private static byte[]? DecodeWaveform(string? waveform)
+    {
+        var levels = new byte[WaveformLength];
+        return Convert.TryFromBase64String(waveform ?? "", levels, out var written) && written == WaveformLength
+            ? levels
+            : null;
+    }
+
+    /// <summary>
+    /// Spreads files over folders by the random end of the ID; its start is the time.
+    /// </summary>
+    private static string StorageKeyFor(Guid id)
+    {
+        var key = id.ToString("N");
+        return $"{key[^2..]}/{key}";
+    }
+
+    /// <summary>
+    /// Saves the file and its thumbnail and adds the attachment.
+    /// </summary>
+    private async Task<AttachmentDto> StoreAsync(Attachment attachment, Stream content, Thumbnail? thumbnail, CancellationToken ct)
+    {
+        try
+        {
+            await files.SaveAsync(attachment.StorageKey, content, ct);
+            if (thumbnail is not null)
+            {
+                using var webp = new MemoryStream(thumbnail.Webp);
+                await files.SaveAsync(attachment.ThumbnailKey, webp, ct);
+            }
+
+            db.Attachments.Add(attachment);
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            await files.DeleteAsync(attachment.StorageKey, CancellationToken.None);
+            await files.DeleteAsync(attachment.ThumbnailKey, CancellationToken.None);
+            throw;
+        }
+
+        return AttachmentDto.From(attachment);
     }
 
     public async Task<AttachmentContent> OpenAsync(Guid id, Guid userId, CancellationToken ct)
     {
         var attachment = await FindAsync(id, userId, ct);
-        return await OpenFileAsync(attachment, inline: attachment.IsImage, ct);
+        return await OpenFileAsync(attachment, inline: attachment.IsImage || attachment.IsVoice, ct);
     }
 
     public async Task<AttachmentContent> OpenThumbnailAsync(Guid id, Guid userId, CancellationToken ct)

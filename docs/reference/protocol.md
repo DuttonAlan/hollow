@@ -116,7 +116,7 @@ A conversation:
   "ownerId": "0193…",
   "avatarId": null,
   "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice", … }],
-  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "createdAt": "…", "editedAt": null, "nonce": null },
+  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "gif": null, "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
   "unreadCount": 2,
   "isMuted": false,
@@ -133,17 +133,18 @@ A conversation:
 - `isHidden` is whether the caller removed it from their conversation list. It differs per member, deletes nothing, and the next message in the conversation clears it for everyone.
 - `editedAt` on a message is the time of its latest edit, or null.
 - `attachments` on a message are its [files](#attachments), in the order the sender gave them.
-- `replyTo` on a message is the message it answers, as `{ id, authorId, content, attachmentCount }`, where `content` is only its first 200 characters. It is null if the message answers none, or if the answered message was deleted.
+- `replyTo` on a message is the message it answers, as `{ id, authorId, content, attachmentCount, isVoice, isGif }`, where `content` is only its first 200 characters and `isVoice` and `isGif` say whether it is a [voice message](#voice-messages) or a [GIF](#gifs). It is null if the message answers none, or if the answered message was deleted.
 - `reactions` on a message are `{ userId, emoji }` pairs, in the order they were added. Clients group them by emoji.
 - `pin` on a message is `{ userId, pinnedAt }` while it is [pinned](#pinned-messages-and-search) to its conversation: who pinned it and when. Otherwise null.
 - `poll` and `event` are set on a message that asks a [poll or plans an event](#polls-and-events), otherwise null. A message has at most one of them.
+- `gif` is set on a message that is a [GIF](#gifs), otherwise null.
 
 | Request | Body | Response |
 |---|---|---|
 | `GET /conversations` | | 200 the caller's conversations, most recently active first |
 | `POST /conversations/direct` | `{ userId }` | 201 new conversation · 200 the existing one with that user · 400 own ID · 404 unknown user |
 | `GET /conversations/{id}/messages?before=&after=&around=&limit=` | | 200 `{ messages, authors, hasMore, hasNewer }` · 400 more than one of `before`, `after` and `around` |
-| `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds, replyToId, poll, event }` | 201 the message |
+| `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds, replyToId, poll, event, gif }` | 201 the message |
 | `POST /conversations/{id}/read` | `{ messageId }` | 204 |
 | `POST /conversations/read` | | 204, marks all of the caller's conversations as read |
 | `POST /conversations/{id}/mute` | `{ muted }` | 204 |
@@ -157,7 +158,7 @@ A conversation:
 - **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages, oldest first: the newest ones, or the ones older than the message ID `before`, or the ones newer than `after`, or half of them older than `around` and the rest from `around` on, which opens a conversation at a message. The IDs needn't belong to existing messages: as [time-ordered IDs](../explanation/time-ordered-ids.md), they stand for a moment. `hasMore` says whether there are older messages than the page, `hasNewer` whether there are newer ones. To load further back, pass the first message's ID as `before` while `hasMore` is true; to load forward, pass the last one's as `after` while `hasNewer` is true. `authors` are the users who wrote the messages on the page, wrote the messages they answer or pinned them, including ones who are no longer members.
 - **Sending**: `content` is trimmed and must be 1–4000 characters, or 0–4000 if there are attachments. `attachmentIds` (optional) are up to 10 files the caller uploaded and hasn't sent yet; otherwise the answer is 400 and nothing is sent. `replyToId` (optional) is a message in the same conversation that this one answers; any other ID is answered with 400. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
 - **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. `POST /conversations/read` moves it to the newest message in every conversation of the caller. Sending a message moves the sender's position to that message.
-- **Editing** follows the same rules for `content` as sending, also for the question of a poll and the title of an event. Saving unchanged content doesn't count as an edit. Attachments can't be changed.
+- **Editing** follows the same rules for `content` as sending, also for the question of a poll and the title of an event. Saving unchanged content doesn't count as an edit. Attachments can't be changed. Voice messages and GIFs have no text and answer 400.
 - **Deleting** removes the message, its files, its reactions and its poll or event for everyone and can't be undone. Replies to it stay, with `replyTo` null.
 - **Reactions**: any member can react to any message in the conversation. `{emoji}` is one URL-encoded emoji, such as `%F0%9F%91%8D` for 👍: a single character as people see it (sequences such as flags, families, keycaps and skin tones count as one), at most 32 UTF-16 code units. It can also be a [custom emoji](#custom-emoji) as `:name:`, which must exist when it is added. A user can add several different emoji to a message, each once, and a message can have at most 20 different emoji. Adding one that is there already or removing one that isn't changes nothing and answers 204 without an event.
 - Content is markdown, rendered by the client. A **mention** is `@` and a username, such as `@alice`, at the start of the text or after a character that isn't a letter, digit, `.`, `_`, `-` or `@`. Usernames never change, so the text stays valid; clients show known users by their display name. The server treats mentions as plain text. So are [custom emoji](#custom-emoji), written as `:name:`.
@@ -261,7 +262,39 @@ A file is uploaded first, and then sent by passing its ID in `attachmentIds` of 
 - **Images**: `width` and `height` are set for JPEG, PNG, GIF and WebP images that have a thumbnail, with the photo's orientation applied. They are null for all other files, including images that can't be decoded or have more than 64 million pixels.
 - **Metadata** (EXIF, XMP, IPTC, comments) is removed from JPEG, PNG, GIF and WebP files, except for the orientation, so `sizeBytes` can be smaller than the upload. Other formats, such as HEIC, TIFF, PDF and videos, are stored unchanged.
 - **Names** lose folders and control characters, and are shortened to 255 characters. `contentType` is detected from the content for these four image formats and follows from the file extension otherwise.
-- **Headers**: images with a thumbnail are served with `Content-Disposition: inline`, everything else and every download link with `attachment`. All responses have `X-Content-Type-Options: nosniff`, an `ETag`, and support range requests.
+- **Headers**: images with a thumbnail and voice messages are served with `Content-Disposition: inline`, everything else and every download link with `attachment`. All responses have `X-Content-Type-Options: nosniff`, an `ETag`, and support range requests.
+
+### Voice messages
+
+A voice message is an attachment with `voice` set, uploaded through its own endpoint and sent on its own: as the only attachment of a message without text, poll or event.
+
+```json
+{ "id": "0193…", "fileName": "Voice message.webm", "contentType": "audio/webm", "sizeBytes": 61204, "width": null, "height": null, "voice": { "durationMs": 4200, "waveform": "AAoUHigy…" } }
+```
+
+| Request | Body | Response |
+|---|---|---|
+| `POST /attachments/voice` | `multipart/form-data` with `file`, `durationMs` and `waveform` | 201 the attachment · 400 see below · 413 too large |
+
+- `file` is the recording as the webview made it: WebM (`audio/webm`, named `Voice message.webm`) or MP4 (`audio/mp4`, named `Voice message.m4a`), told apart by its first bytes. Anything else answers 400. The file is stored unchanged.
+- `durationMs` is the length as the app measured it while recording, 1 to 300000 (5 minutes). WebM files from a recording often don't say how long they are, so clients use this value.
+- `waveform` is 48 bytes in Base64: how loud each of 48 equal parts of the recording is, from 0 to 255.
+- Every other attachment has `voice` null. Uploading, access, the size limit and deleting are the same as for [attachments](#attachments).
+- Sending a voice message with text or other files answers 400.
+
+### GIFs
+
+GIFs come from [Klipy](https://klipy.com). The app searches Klipy directly with the key from [`ready`](#ready) and loads GIFs from Klipy's servers; the server keeps only their address.
+
+A message's `gif`:
+
+```json
+{ "slug": "dancing-cat-1", "title": "Dancing cat", "url": "https://static.klipy.com/…/dancing-cat.mp4", "width": 320, "height": 240 }
+```
+
+- To send one, pass `gif` with these fields in `POST /conversations/{id}/messages`, without `content`, `attachmentIds`, `poll` or `event`. `slug` is 1–200 characters, `title` up to 300 and may be empty, `width` and `height` are 1–4096 pixels.
+- `url` must be an `https://` address on `klipy.com` or one of its subdomains, without a port or user name, at most 2048 characters. It can be an MP4 video or a WebP or GIF image.
+- While GIFs are off (`Gifs:Enabled` false or no `Gifs:KlipyApiKey`), sending one answers 400 and `gifs` in `ready` is null. Messages with GIFs sent before stay.
 
 ### Groups
 
@@ -382,11 +415,13 @@ Sent once, right after the connection opens.
 
 #### `ready`
 
-Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated), everyone on the server, the users they [pinned](#accounts), the server's [custom emoji](#custom-emoji) and [sounds](#soundboard), the [upcoming events](#polls-and-events) in their conversations, and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls, online users, users, pins, emoji, sounds and upcoming events with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
+Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated), everyone on the server, the users they [pinned](#accounts), the server's [custom emoji](#custom-emoji) and [sounds](#soundboard), the [upcoming events](#polls-and-events) in their conversations, the largest file the server accepts and what the app needs to search [GIFs](#gifs). After a reconnect, clients replace their conversation list, calls, online users, users, pins, emoji, sounds and upcoming events with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
-{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", …, "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob", … }], "pinnedUserIds": ["0193…"], "emoji": [ … ], "sounds": [ … ], "events": [ … ], "maxAttachmentBytes": 26214400 } }
+{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", …, "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob", … }], "pinnedUserIds": ["0193…"], "emoji": [ … ], "sounds": [ … ], "events": [ … ], "maxAttachmentBytes": 26214400, "gifs": { "apiKey": "…", "customerId": "5d1e…" } } }
 ```
+
+`gifs` is null while GIFs are off. Otherwise `apiKey` is the server's Klipy key and `customerId` the ID that Klipy asks for with each request: 32 hex characters derived from the user's ID and the key, the same for the user every time, but not their user ID.
 
 `onlineUserIds` and `users` cover all users of the server, including the signed-in one. `users` are sorted by display name, `pinnedUserIds` by when they were pinned, `emoji` by name, `sounds` by when they were added and `events` (messages, as in `GET /events`) by when they start. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
 
@@ -426,7 +461,7 @@ Someone left a group or was removed. Sent to the remaining members and to that u
 A message was sent in one of the user's conversations, by anyone including the user. `data` is the message, with the sender's `nonce`. Sent to every member's connections, so the sender's other devices see it too.
 
 ```json
-{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
+{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "gif": null, "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
 ```
 
 #### `message.updated`
