@@ -3,8 +3,16 @@ using Hollow.Server.Infrastructure.Data.Entities;
 
 namespace Hollow.Server.Contracts;
 
+/// <summary>
+/// A message, which can ask a poll or plan an event: its content is then the question or the title.
+/// </summary>
 public sealed record SendMessageRequest(
-    string? Content, string? Nonce, IReadOnlyList<Guid>? AttachmentIds = null, Guid? ReplyToId = null);
+    string? Content,
+    string? Nonce,
+    IReadOnlyList<Guid>? AttachmentIds = null,
+    Guid? ReplyToId = null,
+    CreatePollRequest? Poll = null,
+    EventTimeRequest? Event = null);
 
 public sealed record EditMessageRequest(string? Content);
 
@@ -17,6 +25,8 @@ public sealed record MessageDto(
     ReplyDto? ReplyTo,
     IReadOnlyList<ReactionDto> Reactions,
     PinDto? Pin,
+    PollDto? Poll,
+    EventDto? Event,
     DateTimeOffset CreatedAt,
     DateTimeOffset? EditedAt = null,
     string? Nonce = null)
@@ -46,6 +56,24 @@ public sealed record MessageDto(
             .Select(r => new ReactionDto(r.UserId, r.Emoji))
             .ToList(),
         m.PinnedAt == null ? null : new PinDto(m.PinnedById!.Value, m.PinnedAt.Value),
+        m.Poll == null
+            ? null
+            : new PollDto(
+                m.Poll.Options
+                    .OrderBy(o => o.Position)
+                    .Select(o => new PollOptionDto(
+                        o.Id, o.Text, o.Votes.OrderBy(v => v.CreatedAt).Select(v => v.UserId).ToList()))
+                    .ToList(),
+                m.Poll.ClosedAt),
+        m.Event == null
+            ? null
+            : new EventDto(
+                m.Event.StartsAt,
+                m.Event.EndsAt,
+                m.Event.Responses
+                    .OrderBy(r => r.RespondedAt)
+                    .Select(r => new EventResponseDto(r.UserId, r.Answer))
+                    .ToList()),
         m.CreatedAt,
         m.EditedAt,
         null);

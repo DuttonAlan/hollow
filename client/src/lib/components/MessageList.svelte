@@ -19,10 +19,13 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
+  import EventCard from "./EventCard.svelte";
+  import EventDialog from "./EventDialog.svelte";
   import FileCard from "./FileCard.svelte";
   import Icon from "./Icon.svelte";
   import Lightbox from "./Lightbox.svelte";
   import MessageEditor from "./MessageEditor.svelte";
+  import PollCard from "./PollCard.svelte";
   import Reactions from "./Reactions.svelte";
 
   let { conversation }: { conversation: Conversation } = $props();
@@ -45,6 +48,9 @@
   let viewing = $state<ImageAttachment | null>(null);
   /** The message to react to, and what to show the emoji next to. */
   let reactingTo = $state<{ message: ChatMessage; anchor: DOMRect } | null>(null);
+  /** An event to move, or a closed poll to plan an event from. */
+  let planning = $state<{ moving: ChatMessage | null; from: ChatMessage | null } | null>(null);
+  let planOpen = $state(false);
   /** The message that was jumped to from a reply, a search or a pin. */
   let flashId = $state<string | null>(null);
 
@@ -181,9 +187,18 @@
         : { label: "Pin to conversation", icon: "pin", action: () => pins.set(message, true) },
     ];
     if (!canChange(message)) return items;
+    const plan: MenuItem[] = [];
+    if (message.poll && !message.poll.closedAt) {
+      plan.push({ label: "Close poll", icon: "poll", action: () => void closePoll(message), separated: true });
+    } else if (message.poll) {
+      plan.push({ label: "Plan event", icon: "calendar", action: () => openPlan(null, message), separated: true });
+    } else if (message.event) {
+      plan.push({ label: "Change the time", icon: "calendar", action: () => openPlan(message, null), separated: true });
+    }
     return [
       ...items,
-      { label: "Edit", icon: "edit", action: () => (editingId = message.id), separated: true },
+      ...plan,
+      { label: message.poll ? "Edit question" : message.event ? "Edit title" : "Edit", icon: "edit", action: () => (editingId = message.id), separated: true },
       {
         label: "Delete",
         icon: "trash",
@@ -193,6 +208,19 @@
         },
       },
     ];
+  }
+
+  function openPlan(moving: ChatMessage | null, from: ChatMessage | null) {
+    planning = { moving, from };
+    planOpen = true;
+  }
+
+  async function closePoll(message: ChatMessage) {
+    try {
+      await chat.closePoll(message);
+    } catch (e) {
+      console.warn("[messages] could not close the poll", e);
+    }
   }
 
   /** Picking an emoji the user reacted with already keeps it. */
@@ -310,13 +338,28 @@
                 {#if message.content}
                   <!-- Mentions are also reachable through the author's name and the members list. -->
                   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                  <div class="markdown" class:jumbo={isOnlyEmoji(message.content, 3, isCustomEmoji)} onclick={onmarkdownclick}>
+                  <div
+                    class="markdown"
+                    class:jumbo={!message.poll && !message.event && isOnlyEmoji(message.content, 3, isCustomEmoji)}
+                    class:title={message.poll || message.event}
+                    onclick={onmarkdownclick}
+                  >
                     {@html renderMarkdown(message.content, { resolveMention, resolveEmoji })}
                   </div>
                 {/if}
                 {#if message.editedAt}
                   <span class="edited" title="Edited {formatFullTime(message.editedAt)}">edited</span>
                 {/if}
+              {/if}
+              {#if message.poll}
+                <PollCard
+                  {message}
+                  poll={message.poll}
+                  onclose={() => closePoll(message)}
+                  onplan={() => openPlan(null, message)}
+                />
+              {:else if message.event}
+                <EventCard {message} event={message.event} />
               {/if}
               {#if message.attachments.some(isImage)}
                 <div class="images">
@@ -386,6 +429,16 @@
     label="Add reaction"
     onpick={(emoji) => react(message, emoji)}
     onclose={() => (reactingTo = null)}
+  />
+{/if}
+
+{#if planning}
+  <EventDialog
+    bind:open={planOpen}
+    conversationId={conversation.id}
+    moving={planning.moving}
+    title={planning.from?.content ?? ""}
+    replyTo={planning.from}
   />
 {/if}
 
@@ -637,6 +690,10 @@
 
   .quote:hover .quote-text {
     color: var(--text);
+  }
+
+  .markdown.title {
+    font-weight: 600;
   }
 
   .markdown.jumbo {

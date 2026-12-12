@@ -8,8 +8,11 @@
   import type { User } from "#lib/types.ts";
   import { filesIn, uploads } from "#lib/uploads.svelte.ts";
   import Avatar from "./Avatar.svelte";
+  import ContextMenu from "./ContextMenu.svelte";
   import EmojiPicker from "./EmojiPicker.svelte";
+  import EventDialog from "./EventDialog.svelte";
   import Icon from "./Icon.svelte";
+  import PollDialog from "./PollDialog.svelte";
   import UploadTray from "./UploadTray.svelte";
 
   let { conversationId, placeholder }: { conversationId: string; placeholder: string } = $props();
@@ -22,6 +25,10 @@
   let field: HTMLTextAreaElement;
   let picker: HTMLInputElement;
   let emojiAnchor = $state<DOMRect | null>(null);
+  /** Where the menu for polls and events opens. */
+  let planMenu = $state<{ x: number; y: number } | null>(null);
+  let pollOpen = $state(false);
+  let eventOpen = $state(false);
   /** Where the caret was before the emoji picker took the focus. */
   let selection = { start: 0, end: 0 };
   /** The @query being typed, and which suggestion is selected. */
@@ -208,6 +215,19 @@
     <button type="button" class="tool" onclick={() => picker.click()} aria-label="Attach files" title="Attach files">
       <Icon name="attach" />
     </button>
+    <button
+      type="button"
+      class="tool"
+      onclick={(e) => {
+        const { left, top } = e.currentTarget.getBoundingClientRect();
+        planMenu = { x: left, y: top };
+      }}
+      aria-label="Create a poll or plan an event"
+      title="Poll or event"
+      aria-haspopup="menu"
+    >
+      <Icon name="poll" />
+    </button>
     <textarea
       bind:this={field}
       bind:value={text}
@@ -231,6 +251,22 @@
     </button>
   </div>
 </form>
+
+{#if planMenu}
+  <!-- Opens above the button, as the composer is at the bottom of the window. -->
+  <ContextMenu
+    x={planMenu.x}
+    y={planMenu.y - 96}
+    onclose={() => (planMenu = null)}
+    items={[
+      { label: "Create a poll", icon: "poll", action: () => (pollOpen = true) },
+      { label: "Plan an event", icon: "calendar", action: () => (eventOpen = true) },
+    ]}
+  />
+{/if}
+
+<PollDialog bind:open={pollOpen} {conversationId} />
+<EventDialog bind:open={eventOpen} {conversationId} />
 
 {#if emojiAnchor}
   <EmojiPicker anchor={emojiAnchor} onpick={insertEmoji} onclose={() => (emojiAnchor = null)} />

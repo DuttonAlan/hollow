@@ -2,9 +2,12 @@
 import { renderMarkdown } from "#lib/markdown.ts";
 import { isImage, type Message, type Reply } from "#lib/types.ts";
 
-/** The text without markdown, or what was attached if there is none. */
+/** The text without markdown, or what was attached if there is none. Says so for polls and events. */
 export function messagePreview(message: Message): string {
-  return plainText(message.content) || describeAttachments(message);
+  const text = plainText(message.content);
+  if (message.poll) return `Poll: ${text}`;
+  if (message.event) return `Event: ${text}`;
+  return text || describeAttachments(message);
 }
 
 /** The quoted text without markdown, or how many files the quoted message has. */

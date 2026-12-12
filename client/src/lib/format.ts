@@ -2,6 +2,10 @@ const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-di
 const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" });
 const dateWithYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
 const full = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
+const weekdayDate = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
+const weekdayDateWithYear = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short" });
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
 export function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString();
@@ -62,4 +66,36 @@ export function listNames(names: string[]): string {
 /** A server address as people say it: without http(s)://. */
 export function formatServer(url: string): string {
   return url.replace(/^https?:\/\//i, "");
+}
+
+/** "Friday, 18 December", with the year if it isn't this one. */
+export function formatWeekday(iso: string): string {
+  const d = new Date(iso);
+  return (d.getFullYear() === new Date().getFullYear() ? weekdayDate : weekdayDateWithYear).format(d);
+}
+
+/** "Dec", for a calendar sheet. */
+export function formatShortMonth(iso: string): string {
+  return shortMonth.format(new Date(iso));
+}
+
+/** "8:00 PM", "8:00 PM – 11:00 PM" or, across days, "8:00 PM – Saturday, 19 December, 2:00 AM". */
+export function formatTimeRange(startsAt: string, endsAt: string | null): string {
+  if (!endsAt) return formatTime(startsAt);
+  const end = sameDay(new Date(startsAt), new Date(endsAt)) ? formatTime(endsAt) : `${formatWeekday(endsAt)}, ${formatTime(endsAt)}`;
+  return `${formatTime(startsAt)} – ${end}`;
+}
+
+/** "in 20 minutes", "in 3 hours", "tomorrow", "in 4 days", or "now" once it started. */
+export function formatUntil(iso: string, now: number): string {
+  const ms = Date.parse(iso) - now;
+  if (ms <= 0) return "now";
+  if (ms < 60 * 60_000) return relative.format(Math.max(1, Math.round(ms / 60_000)), "minute");
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const day = new Date(iso);
+  day.setHours(0, 0, 0, 0);
+  const days = Math.round((day.getTime() - today.getTime()) / (24 * 60 * 60_000));
+  if (days === 0) return relative.format(Math.round(ms / (60 * 60_000)), "hour");
+  return relative.format(days, "day");
 }

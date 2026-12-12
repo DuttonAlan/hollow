@@ -7,6 +7,7 @@
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { customEmoji } from "#lib/customEmoji.svelte.ts";
+  import { events } from "#lib/events.svelte.ts";
   import { find } from "#lib/find.svelte.ts";
   import { gallery } from "#lib/gallery.svelte.ts";
   import { clearImages } from "#lib/media.ts";
@@ -36,6 +37,7 @@
       voice.leave();
       calls.reset();
       chat.reset();
+      events.reset();
       presence.reset();
       people.reset();
       notifications.reset();

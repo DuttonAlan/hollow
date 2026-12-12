@@ -217,6 +217,33 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.ToTable("custom_emoji", (string)null);
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.EventResponse", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("Answer")
+                        .HasColumnType("integer")
+                        .HasColumnName("answer");
+
+                    b.Property<DateTimeOffset>("RespondedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("responded_at");
+
+                    b.HasKey("MessageId", "UserId")
+                        .HasName("pk_event_responses");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_event_responses_user_id");
+
+                    b.ToTable("event_responses", (string)null);
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Invite", b =>
                 {
                     b.Property<Guid>("Id")
@@ -359,6 +386,107 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasDatabaseName("ix_pinned_users_pinned_user_id");
 
                     b.ToTable("pinned_users", (string)null);
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PlannedEvent", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<DateTimeOffset?>("RemindAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("remind_at");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.HasKey("MessageId")
+                        .HasName("pk_events");
+
+                    b.HasIndex("RemindAt")
+                        .HasDatabaseName("ix_events_remind_at")
+                        .HasFilter("remind_at IS NOT NULL");
+
+                    b.HasIndex("StartsAt")
+                        .HasDatabaseName("ix_events_starts_at");
+
+                    b.ToTable("events", (string)null);
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Poll", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.HasKey("MessageId")
+                        .HasName("pk_polls");
+
+                    b.ToTable("polls", (string)null);
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PollOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_poll_options");
+
+                    b.HasIndex("MessageId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_poll_options_message_id_position");
+
+                    b.ToTable("poll_options", (string)null);
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PollVote", b =>
+                {
+                    b.Property<Guid>("OptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("option_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("OptionId", "UserId")
+                        .HasName("pk_poll_votes");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_poll_votes_user_id");
+
+                    b.ToTable("poll_votes", (string)null);
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Reaction", b =>
@@ -619,6 +747,27 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("CreatedBy");
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.EventResponse", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.PlannedEvent", "Event")
+                        .WithMany("Responses")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_event_responses_events_message_id");
+
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_event_responses_users_user_id");
+
+                    b.Navigation("Event");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Invite", b =>
                 {
                     b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "CreatedByUser")
@@ -696,6 +845,63 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PlannedEvent", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Message", "Message")
+                        .WithOne("Event")
+                        .HasForeignKey("Hollow.Server.Infrastructure.Data.Entities.PlannedEvent", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_events_messages_message_id");
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Poll", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Message", "Message")
+                        .WithOne("Poll")
+                        .HasForeignKey("Hollow.Server.Infrastructure.Data.Entities.Poll", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_polls_messages_message_id");
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PollOption", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Poll", "Poll")
+                        .WithMany("Options")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_poll_options_polls_message_id");
+
+                    b.Navigation("Poll");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PollVote", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.PollOption", "Option")
+                        .WithMany("Votes")
+                        .HasForeignKey("OptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_poll_votes_poll_options_option_id");
+
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_poll_votes_users_user_id");
+
+                    b.Navigation("Option");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Reaction", b =>
                 {
                     b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Message", "Message")
@@ -751,7 +957,26 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                 {
                     b.Navigation("Attachments");
 
+                    b.Navigation("Event");
+
+                    b.Navigation("Poll");
+
                     b.Navigation("Reactions");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PlannedEvent", b =>
+                {
+                    b.Navigation("Responses");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Poll", b =>
+                {
+                    b.Navigation("Options");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PollOption", b =>
+                {
+                    b.Navigation("Votes");
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.User", b =>

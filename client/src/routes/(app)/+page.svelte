@@ -2,6 +2,7 @@
   import HomeCall from "#lib/components/HomeCall.svelte";
   import PeopleList from "#lib/components/PeopleList.svelte";
   import UnreadList from "#lib/components/UnreadList.svelte";
+  import UpcomingEvents from "#lib/components/UpcomingEvents.svelte";
   import { calls } from "#lib/calls.svelte.ts";
   import { people } from "#lib/people.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
@@ -25,6 +26,8 @@
       {/each}
     </section>
   {/if}
+
+  <UpcomingEvents />
 
   <div class="columns">
     <div class="people"><PeopleList /></div>
