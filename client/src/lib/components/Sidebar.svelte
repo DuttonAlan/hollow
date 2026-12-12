@@ -3,6 +3,7 @@
   import { page } from "$app/state";
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { drafts } from "#lib/drafts.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
   import { setAvailability, setStatus } from "#lib/profile.ts";
@@ -117,6 +118,9 @@
         status={partner ? presence.status(partner.id) : null}
       />
       <span class="title">{chat.title(conversation)}</span>
+      {#if !active && drafts.has(conversation.id)}
+        <span class="draft" role="img" aria-label="Draft" title="Draft"><Icon name="edit" size={16} /></span>
+      {/if}
       {#if calls.get(conversation.id)}
         <span class="call" role="img" aria-label="Call in progress" title="Call in progress"><Icon name="speaker" size={16} /></span>
       {/if}
@@ -394,8 +398,8 @@
     padding-right: var(--control);
   }
 
-  .row:hover :is(.call, .muted, .badge),
-  .row:has(.remove:focus-visible) :is(.call, .muted, .badge) {
+  .row:hover :is(.draft, .call, .muted, .badge),
+  .row:has(.remove:focus-visible) :is(.draft, .call, .muted, .badge) {
     visibility: hidden;
   }
 
@@ -422,6 +426,7 @@
     color: var(--accent);
   }
 
+  .draft,
   .muted {
     display: flex;
     flex-shrink: 0;

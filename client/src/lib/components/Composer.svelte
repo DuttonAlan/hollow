@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { onMount, untrack } from "svelte";
   import { chat } from "#lib/chat.svelte.ts";
+  import { drafts } from "#lib/drafts.svelte.ts";
   import { formatDuration } from "#lib/format.ts";
   import { gifs, type GifResult } from "#lib/gifs.svelte.ts";
   import { mentionQuery } from "#lib/mentions.ts";
@@ -25,7 +27,8 @@
   const MAX_HEIGHT_PX = 240;
   const MAX_SUGGESTIONS = 6;
 
-  let text = $state("");
+  // The composer is made anew for each conversation, so the draft is only read when it starts.
+  let text = $state(untrack(() => drafts.get(conversationId)));
   let field: HTMLTextAreaElement;
   let picker: HTMLInputElement;
   let emojiAnchor = $state<DOMRect | null>(null);
@@ -77,6 +80,11 @@
     void conversationId;
     return () => cancelRecording();
   });
+
+  $effect(() => drafts.set(conversationId, text));
+
+  // Carry on typing where the draft ends.
+  onMount(() => field.setSelectionRange(text.length, text.length));
 
   // Grow with the text up to a limit, then scroll.
   $effect(() => {
