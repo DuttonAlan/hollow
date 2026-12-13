@@ -28,8 +28,12 @@ It asks for a password and writes `~/.tauri/hollow.key` (private) and `~/.tauri/
    git push origin v0.2.0
    ```
 
-The workflow checks that the tag matches the version in `tauri.conf.json` and that the config has a public key, then creates a draft release, builds the macOS app (one for Apple silicon and Intel) and the Windows installer into it, and publishes it once both are uploaded. Running apps find it within six hours, or at once from **Settings → App → Check now**.
+The workflow checks that the tag matches the version in `tauri.conf.json` and that the config has a public key, then creates a draft release, builds the macOS app (one for Apple silicon and Intel) and the Windows installer into it, pushes the server image `ghcr.io/duttonalan/hollow-server` as `<version>` and `latest` for amd64 and arm64, and publishes the release once all three are done. Running apps find it within six hours, or at once from **Settings → App → Check now**.
 
 For a first install, friends download `Hollow_<version>_universal.dmg` or `Hollow_<version>_x64-setup.exe` from the release.
 
-If a build fails, the release stays a draft and apps don't see it. Delete the draft and the tag on GitHub, fix the problem, and tag again.
+Servers move to the new version when their owners [update](update-your-server.md); tell your friends who run one.
+
+After the first release, check under the repository's **Packages** that `hollow-server` is public, so servers can download it without signing in. It takes the repository's visibility when the workflow creates it.
+
+If a build fails, the release stays a draft and apps don't see it. The server image may already be pushed; tagging again replaces it. Delete the draft and the tag on GitHub, fix the problem, and tag again.

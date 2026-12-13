@@ -1,0 +1,10 @@
+# Caddy gets and renews the certificates for both names by itself. Both must point at this
+# machine, and ports 80 and 443 must be open, before Caddy starts.
+
+{$HOLLOW_DOMAIN} {
+	reverse_proxy 127.0.0.1:5080
+}
+
+{$LIVEKIT_DOMAIN} {
+	reverse_proxy 127.0.0.1:7880
+}

@@ -97,9 +97,48 @@ The server fetches the linked pages itself, so it needs outgoing HTTP and HTTPS 
 |---|---|---|
 | `Cors:AllowedOrigins` | `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`; in Development also `http://localhost:1420` and `http://127.0.0.1:1420` | Origins that clients may call the server from |
 
+### Reverse proxy
+
+| Setting | Default | Description |
+|---|---|---|
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `false` | Environment variable. `true` takes the client's address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto`, from any sender. Only turn it on when nothing but the proxy can reach the server, because clients could otherwise pick the address that rate limits count them under |
+
 ### Logging
 
 Logs go to stdout as JSON, or as single-line text in Development. Levels are set under `Logging:LogLevel`.
+
+## Production stack
+
+`deploy/production/compose.yaml` runs Caddy, the server, Postgres and LiveKit, see [run your own server](../how-to/run-your-own-server.md). It reads these from `deploy/production/.env`, which `setup.sh` writes from `.env.example`:
+
+| Variable | Description |
+|---|---|
+| `HOLLOW_VERSION` | Version of the server image `ghcr.io/duttonalan/hollow-server`, without the "v", such as `0.3.0` |
+| `HOLLOW_DOMAIN` | Name of the server, such as `hollow.example.com`. Caddy serves the server there |
+| `LIVEKIT_DOMAIN` | Name of LiveKit, such as `livekit.example.com`. Caddy serves LiveKit's signaling there, and the server gives it to the apps as `wss://LIVEKIT_DOMAIN` |
+| `POSTGRES_PASSWORD` | Password of the `hollow` database user, applied when the database volume is first created |
+| `AUTH_SIGNING_KEY` | `Auth:SigningKey` |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | LiveKit's API key and secret, used by both the server and LiveKit. The secret must be at least 32 characters |
+| `KLIPY_API_KEY` | `Gifs:KlipyApiKey`. Optional |
+
+All but `KLIPY_API_KEY` are required: `docker compose` names a missing one and starts nothing. The stack also sets `Database:MigrateOnStartup` to `true` and `ASPNETCORE_FORWARDEDHEADERS_ENABLED` to `true` for the server. Other server settings can be added to the server's `environment` in `compose.yaml`.
+
+| Port | Service |
+|---|---|
+| 80 TCP, 443 TCP and UDP | Caddy: HTTPS for both names, HTTP for certificates and redirects |
+| 7881 TCP | LiveKit media over TCP |
+| 7882 UDP | LiveKit media over UDP |
+| 3478 UDP | LiveKit's TURN server |
+| 127.0.0.1:5080 TCP | Server, for Caddy and LiveKit's webhooks |
+| 127.0.0.1:7880 TCP | LiveKit signaling and API, for Caddy |
+
+| Volume | Holds |
+|---|---|
+| `hollow_postgres-data` | The database |
+| `hollow_server-data` | Uploaded files (`Attachments:Path`) |
+| `hollow_caddy-data`, `hollow_caddy-config` | Caddy's certificates and state |
+
+`backup.sh [folder] [count]` writes the database and the uploaded files to `folder/hollow-<UTC time>.tar` (default `backups`) and keeps the newest `count` archives (default 14). The archive holds `database.dump`, from `pg_dump --format=custom`, and `files.tar`, the content of `/data`. `restore.sh <archive>` replaces both with those in the archive.
 
 ## Development stack
 
