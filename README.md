@@ -4,6 +4,12 @@
 
 A small, self-hosted chat and voice app for a group of friends: invite-only accounts with profile pictures and statuses, 1:1 and group chats, screenshots and files, the group's own emoji, voice messages and GIFs, voice calls with a soundboard, and screen sharing. One server you run yourself, a desktop client for macOS and Windows.
 
+## Run your own server
+
+You need a Linux server with a public IP address, such as a small VPS, and a domain. [Run your own server](docs/how-to/run-your-own-server.md) takes you from an empty machine to inviting your friends, with HTTPS, calls over the internet and nightly backups. Later: [update your server](docs/how-to/update-your-server.md), [back up and restore your server](docs/how-to/back-up-and-restore-your-server.md).
+
+The rest of this page is for working on Hollow itself.
+
 ## Stack
 
 | Part | Tech |
@@ -17,7 +23,7 @@ A small, self-hosted chat and voice app for a group of friends: invite-only acco
 ```
 server/   ASP.NET Core server (Hollow.slnx, src/Hollow.Server, tests/Hollow.Server.Tests)
 client/   Tauri + SvelteKit desktop client
-deploy/   Docker Compose and deployment files
+deploy/   Docker Compose: the development stack, and the production stack in deploy/production/
 docs/     How-to guides, reference and explanation
 ```
 
@@ -87,9 +93,9 @@ Server tests run against a real Postgres that [Testcontainers](https://dotnet.te
 
 The documentation is in [docs/](docs/README.md):
 
-- **How-to guides**: [use a different Postgres port](docs/how-to/use-a-different-postgres-port.md), [add a database migration](docs/how-to/add-a-database-migration.md), [test a call between two machines](docs/how-to/test-a-call-between-two-machines.md), [release a new version](docs/how-to/release-a-new-version.md)
+- **How-to guides**: [run your own server](docs/how-to/run-your-own-server.md), [update your server](docs/how-to/update-your-server.md), [back up and restore your server](docs/how-to/back-up-and-restore-your-server.md), [use a different Postgres port](docs/how-to/use-a-different-postgres-port.md), [add a database migration](docs/how-to/add-a-database-migration.md), [test a call between two machines](docs/how-to/test-a-call-between-two-machines.md), [release a new version](docs/how-to/release-a-new-version.md)
 - **Reference**: [protocol](docs/reference/protocol.md), [configuration](docs/reference/configuration.md)
-- **Explanation**: [sessions and tokens](docs/explanation/sessions-and-tokens.md), [time-ordered IDs](docs/explanation/time-ordered-ids.md), [files and images](docs/explanation/files-and-images.md), [connection, presence and notifications](docs/explanation/connection-and-presence.md), [voice calls](docs/explanation/voice-calls.md), [screen sharing](docs/explanation/screen-sharing.md), [custom emoji and the soundboard](docs/explanation/custom-emoji-and-soundboard.md), [voice messages and GIFs](docs/explanation/voice-messages-and-gifs.md), [the desktop app](docs/explanation/desktop-app.md)
+- **Explanation**: [sessions and tokens](docs/explanation/sessions-and-tokens.md), [time-ordered IDs](docs/explanation/time-ordered-ids.md), [files and images](docs/explanation/files-and-images.md), [connection, presence and notifications](docs/explanation/connection-and-presence.md), [voice calls](docs/explanation/voice-calls.md), [screen sharing](docs/explanation/screen-sharing.md), [custom emoji and the soundboard](docs/explanation/custom-emoji-and-soundboard.md), [voice messages and GIFs](docs/explanation/voice-messages-and-gifs.md), [the desktop app](docs/explanation/desktop-app.md), [the production server](docs/explanation/production-server.md)
 
 ## License
 

@@ -20,6 +20,9 @@ TestResults/
 # Files uploaded to a local server
 server/src/Hollow.Server/storage/
 
+# Backups of a production server
+deploy/production/backups/
+
 # Node / SvelteKit
 node_modules/
 .svelte-kit/

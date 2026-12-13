@@ -1,0 +1,91 @@
+# Production stack: Caddy (HTTPS), the Hollow server, Postgres and LiveKit.
+# Setup and updates: docs/how-to/run-your-own-server.md. Settings come from .env (see .env.example).
+#
+# Caddy and LiveKit use the host's network: LiveKit needs it for media and TURN, and Caddy reaches
+# LiveKit's signaling port, which only listens on 127.0.0.1. The server and Postgres stay on the
+# compose network; the server's port is published on 127.0.0.1 only, for Caddy and LiveKit's webhooks.
+name: hollow
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      HOLLOW_DOMAIN: ${HOLLOW_DOMAIN:?set HOLLOW_DOMAIN in .env}
+      LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?set LIVEKIT_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  server:
+    image: ghcr.io/duttonalan/hollow-server:${HOLLOW_VERSION:?set HOLLOW_VERSION in .env}
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Hollow: Host=postgres;Port=5432;Database=hollow;Username=hollow;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      Database__MigrateOnStartup: "true"
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env}
+      LiveKit__Url: wss://${LIVEKIT_DOMAIN}
+      LiveKit__ApiKey: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in .env}
+      LiveKit__ApiSecret: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}
+      Gifs__KlipyApiKey: ${KLIPY_API_KEY:-}
+      # Only Caddy can reach the server, so it may trust X-Forwarded-For: rate limits then apply per
+      # client instead of to everyone behind Caddy at once.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+    # The server calls LiveKit's API at wss://LIVEKIT_DOMAIN. This sends it to Caddy on this host
+    # directly, instead of out and back in through the public address.
+    extra_hosts:
+      - ${LIVEKIT_DOMAIN}:host-gateway
+    ports:
+      - "127.0.0.1:5080:8080"
+    volumes:
+      - server-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hollow
+      POSTGRES_USER: hollow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hollow -d hollow"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        bind_addresses: ["127.0.0.1"]
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+        turn:
+          enabled: true
+          udp_port: 3478
+        keys:
+          ${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - http://127.0.0.1:5080/livekit/webhook
+        logging:
+          level: info
+
+volumes:
+  caddy-data:
+  caddy-config:
+  server-data:
+  postgres-data:

@@ -1,13 +1,16 @@
 # syntax=docker/dockerfile:1
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# The SDK runs on the build machine and compiles for the target architecture, so an arm64 image builds
+# without emulating the compiler.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG TARGETARCH
 WORKDIR /src
 
 COPY global.json Directory.Build.props Hollow.slnx ./
 COPY src/Hollow.Server/Hollow.Server.csproj src/Hollow.Server/
-RUN dotnet restore src/Hollow.Server/Hollow.Server.csproj
+RUN dotnet restore src/Hollow.Server/Hollow.Server.csproj -a $TARGETARCH
 
 COPY src/ src/
-RUN dotnet publish src/Hollow.Server/Hollow.Server.csproj -c Release -o /app --no-restore
+RUN dotnet publish src/Hollow.Server/Hollow.Server.csproj -c Release -a $TARGETARCH --self-contained false -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 # Npgsql probes for Kerberos (GSSAPI) support and logs an error if the library is missing.
