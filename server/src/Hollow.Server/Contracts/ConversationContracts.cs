@@ -95,6 +95,11 @@ public sealed record ConversationDto(
                             .Select(r => new EventResponseDto(r.UserId, r.Answer))
                             .ToList()),
                 m.Gif == null ? null : new GifDto(m.Gif.Slug, m.Gif.Title, m.Gif.Url, m.Gif.Width, m.Gif.Height),
+                m.LinkPreviews
+                    .OrderBy(p => p.Position)
+                    .AsQueryable()
+                    .Select(LinkPreviewDto.Projection)
+                    .ToList(),
                 m.CreatedAt,
                 m.EditedAt,
                 null))

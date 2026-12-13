@@ -57,4 +57,9 @@ public class Message
     /// Set if the message is a GIF, which it then shows instead of text.
     /// </summary>
     public Gif? Gif { get; set; }
+
+    /// <summary>
+    /// What the pages the message links to show, in the order of the links. Filled in after the message is sent.
+    /// </summary>
+    public ICollection<LinkPreview> LinkPreviews { get; } = [];
 }

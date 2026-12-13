@@ -116,7 +116,7 @@ A conversation:
   "ownerId": "0193…",
   "avatarId": null,
   "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice", … }],
-  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "gif": null, "createdAt": "…", "editedAt": null, "nonce": null },
+  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "gif": null, "linkPreviews": [], "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
   "unreadCount": 2,
   "isMuted": false,
@@ -138,6 +138,7 @@ A conversation:
 - `pin` on a message is `{ userId, pinnedAt }` while it is [pinned](#pinned-messages-and-search) to its conversation: who pinned it and when. Otherwise null.
 - `poll` and `event` are set on a message that asks a [poll or plans an event](#polls-and-events), otherwise null. A message has at most one of them.
 - `gif` is set on a message that is a [GIF](#gifs), otherwise null.
+- `linkPreviews` on a message are the [previews of the pages it links to](#link-previews), in the order of the links. They are empty when the message is sent and filled in afterwards.
 
 | Request | Body | Response |
 |---|---|---|
@@ -295,6 +296,27 @@ A message's `gif`:
 - To send one, pass `gif` with these fields in `POST /conversations/{id}/messages`, without `content`, `attachmentIds`, `poll` or `event`. `slug` is 1–200 characters, `title` up to 300 and may be empty, `width` and `height` are 1–4096 pixels.
 - `url` must be an `https://` address on `klipy.com` or one of its subdomains, without a port or user name, at most 2048 characters. It can be an MP4 video or a WebP or GIF image.
 - While GIFs are off (`Gifs:Enabled` false or no `Gifs:KlipyApiKey`), sending one answers 400 and `gifs` in `ready` is null. Messages with GIFs sent before stay.
+
+### Link previews
+
+After a message is sent or edited, the server fetches the pages it links to and sends their previews with [`link_previews.updated`](#link_previewsupdated). A preview in a message's `linkPreviews`:
+
+```json
+{ "id": "0193…", "url": "https://example.com/article", "title": "An article", "description": "What it is about", "siteName": "Example", "image": { "width": 1200, "height": 630 } }
+```
+
+- Links are the first three different `http://` and `https://` addresses in the text, outside code. Messages with a poll, an event or a GIF get none.
+- `url` is the link as the message has it. `title` and `description` come from the page's Open Graph or Twitter card tags, or else its `<title>` and description; one of them may be empty, not both. `siteName` is the page's `og:site_name`, or else its host name. Titles are cut off at 300 characters, descriptions at 500 and site names at 100.
+- `image` is the size of the server's copy of the page's image, a WebP of at most 800 pixels on its longest side, or null if the page has none or it couldn't be loaded.
+- A page that can't be loaded, isn't HTML or has neither a title nor a description gets no preview. Its link is left out of `linkPreviews`.
+- Editing a message fetches its previews again only if its links changed; the new ones replace the old ones. While link previews are off (`LinkPreviews:Enabled` false), new and edited messages get none, and previews fetched before stay.
+- The server only fetches `http://` and `https://` addresses on their default port, without a user name, and only connects to public internet addresses. It follows up to 5 redirects and reads at most 1 MiB of a page and 5 MiB of an image, and gives up on a link after `LinkPreviews:TimeoutSeconds`. See [Link previews](../explanation/link-previews.md).
+
+| Request | Response |
+|---|---|
+| `GET /link-previews/{id}/image` | 200 the image as `image/webp` · 404 no image, or not a member of the message's conversation |
+
+The image never changes, so clients may keep it.
 
 ### Groups
 
@@ -461,7 +483,7 @@ Someone left a group or was removed. Sent to the remaining members and to that u
 A message was sent in one of the user's conversations, by anyone including the user. `data` is the message, with the sender's `nonce`. Sent to every member's connections, so the sender's other devices see it too.
 
 ```json
-{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "gif": null, "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
+{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "poll": null, "event": null, "gif": null, "linkPreviews": [], "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
 ```
 
 #### `message.updated`
@@ -490,6 +512,14 @@ A member pinned or unpinned a message. `pin` is the message's new [`pin`](#pinne
 
 ```json
 { "type": "message.pinned", "data": { "conversationId": "0193…", "messageId": "0193…", "pin": { "userId": "0193…", "pinnedAt": "…" } } }
+```
+
+#### `link_previews.updated`
+
+The server fetched the [previews](#link-previews) of a message's links, or they changed after an edit. `linkPreviews` are all of them, in the order of the links, and replace the ones the message had; empty if an edit removed its links. Sent to every member's connections, after `message.created` or `message.updated`.
+
+```json
+{ "type": "link_previews.updated", "data": { "conversationId": "0193…", "messageId": "0193…", "linkPreviews": [{ "id": "0193…", "url": "https://example.com/article", "title": "An article", "description": "What it is about", "siteName": "Example", "image": { "width": 1200, "height": 630 } }] } }
 ```
 
 #### `poll.voted`, `poll.unvoted`

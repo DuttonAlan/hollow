@@ -4,10 +4,11 @@ using Microsoft.Extensions.Options;
 namespace Hollow.Server.Services.Background;
 
 /// <summary>
-/// Deletes uploads that were never sent, once an hour.
+/// Deletes files that no message uses, once an hour: uploads that were never sent, and the images of link previews
+/// whose messages were deleted or edited, should deleting them right away have failed.
 /// </summary>
-public sealed partial class UnsentAttachmentsJob(
-    IServiceScopeFactory scopes, IOptions<AttachmentOptions> options, ILogger<UnsentAttachmentsJob> logger) : BackgroundService
+public sealed partial class FileCleanupJob(
+    IServiceScopeFactory scopes, IOptions<AttachmentOptions> options, ILogger<FileCleanupJob> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -19,6 +20,7 @@ public sealed partial class UnsentAttachmentsJob(
                 await using var scope = scopes.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<AttachmentCleaner>()
                     .DeleteUnsentAsync(DateTimeOffset.UtcNow.AddHours(-options.Value.UnsentLifetimeHours), stoppingToken);
+                await scope.ServiceProvider.GetRequiredService<LinkPreviewService>().DeleteOrphansAsync();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -29,6 +31,6 @@ public sealed partial class UnsentAttachmentsJob(
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Could not delete unsent attachments")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not delete unused files")]
     private static partial void LogFailed(ILogger logger, Exception ex);
 }

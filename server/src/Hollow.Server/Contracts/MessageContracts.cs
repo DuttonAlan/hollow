@@ -35,6 +35,7 @@ public sealed record MessageDto(
     PollDto? Poll,
     EventDto? Event,
     GifDto? Gif,
+    IReadOnlyList<LinkPreviewDto> LinkPreviews,
     DateTimeOffset CreatedAt,
     DateTimeOffset? EditedAt = null,
     string? Nonce = null)
@@ -86,6 +87,11 @@ public sealed record MessageDto(
                     .Select(r => new EventResponseDto(r.UserId, r.Answer))
                     .ToList()),
         m.Gif == null ? null : new GifDto(m.Gif.Slug, m.Gif.Title, m.Gif.Url, m.Gif.Width, m.Gif.Height),
+        m.LinkPreviews
+            .OrderBy(p => p.Position)
+            .AsQueryable()
+            .Select(LinkPreviewDto.Projection)
+            .ToList(),
         m.CreatedAt,
         m.EditedAt,
         null);
@@ -95,6 +101,31 @@ public sealed record MessageDto(
 /// A GIF on Klipy's servers, which clients load from there. <see cref="Title"/> describes it and may be empty.
 /// </summary>
 public sealed record GifDto(string Slug, string Title, string Url, int Width, int Height);
+
+/// <summary>
+/// What a page that a message links to shows: <see cref="Url"/> is the link as the message has it. Title or
+/// description may be empty, not both. The server keeps a copy of the page's image at
+/// <c>/link-previews/{id}/image</c>; <see cref="Image"/> says whether there is one.
+/// </summary>
+public sealed record LinkPreviewDto(
+    Guid Id, string Url, string Title, string Description, string SiteName, LinkPreviewImageDto? Image)
+{
+    /// <summary>
+    /// EF projection, translated to SQL.
+    /// </summary>
+    public static readonly Expression<Func<LinkPreview, LinkPreviewDto>> Projection = p => new LinkPreviewDto(
+        p.Id,
+        p.Url,
+        p.Title,
+        p.Description,
+        p.SiteName,
+        p.ImageKey == null ? null : new LinkPreviewImageDto(p.ImageWidth, p.ImageHeight));
+}
+
+/// <summary>
+/// Dimensions of a preview's image in pixels.
+/// </summary>
+public sealed record LinkPreviewImageDto(int Width, int Height);
 
 /// <summary>
 /// Where a page of messages starts: at most one of the message IDs is set, none for the newest messages.

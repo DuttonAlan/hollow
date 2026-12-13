@@ -25,6 +25,7 @@
   import GifMessage from "./GifMessage.svelte";
   import Icon from "./Icon.svelte";
   import Lightbox from "./Lightbox.svelte";
+  import LinkPreviewCard from "./LinkPreviewCard.svelte";
   import MessageEditor from "./MessageEditor.svelte";
   import PollCard from "./PollCard.svelte";
   import VoicePlayer from "./VoicePlayer.svelte";
@@ -370,6 +371,9 @@
               {:else if message.gif}
                 <div class="file"><GifMessage gif={message.gif} /></div>
               {/if}
+              {#each message.linkPreviews as preview (preview.id)}
+                <LinkPreviewCard {preview} />
+              {/each}
               {#if message.attachments.some(isImage)}
                 <div class="images">
                   {#each message.attachments.filter(isImage) as image (image.id)}

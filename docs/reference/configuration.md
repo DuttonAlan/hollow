@@ -72,6 +72,15 @@ webhook:
 
 The key reaches every signed-in user's app, which calls Klipy with it. Leave ads off for the key in Klipy's partner panel: the app doesn't show them. A new key is in testing mode, limited to 100 requests an hour for the whole server, until Klipy approves it for production.
 
+### Link previews
+
+| Setting | Default | Description |
+|---|---|---|
+| `LinkPreviews:Enabled` | `true` | `false` stops fetching previews of links in new and edited messages. Previews fetched before stay |
+| `LinkPreviews:TimeoutSeconds` | `10` | How long the server spends on one link, the page and its image together |
+
+The server fetches the linked pages itself, so it needs outgoing HTTP and HTTPS access to the internet. Without it, messages show no previews.
+
 ### Gateway
 
 | Setting | Default | Description |
